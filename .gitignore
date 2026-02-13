@@ -1,0 +1,26 @@
+# Build
+build/
+
+# Profiling
+*.ncu-rep
+*.nsys-rep
+*.sqlite
+
+# Output
+output/*.json
+output/*.raw
+
+# Windows
+nul
+
+# Beads
+.beads/daemon-error
+
+# Claude
+.claude/
+
+# Node
+dashboard/node_modules/
+
+# Live dashboard state (ephemeral)
+live_dashboard/*.json

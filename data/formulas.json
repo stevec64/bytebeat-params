@@ -1,0 +1,535 @@
+[
+  {
+    "formula": "(t>>7|t|t>>6)*10+4*(t&t>>13|t>>6)",
+    "name": "Combined xpansive's and varjohukka's stuff",
+    "author": "viznut",
+    "source": "https://www.pouet.net/topic.php?which=8357&page=4#c388488",
+    "tags": [
+      "sierpinski",
+      "classic"
+    ],
+    "starred": 2
+  },
+  {
+    "formula": "5*t&t>>7|3*t&4*t>>10",
+    "name": "miiro_6631",
+    "author": "miiro",
+    "source": "https://youtu.be/qlrs2Vorw2Y?t=2m14s",
+    "tags": [
+      "sierpinski"
+    ],
+    "starred": 2
+  },
+  {
+    "formula": "t&4096?(t*(t^t%255)|t>>4)>>1:t>>3|(t&8192?t<<2:t)",
+    "name": "Street Surfer",
+    "author": "skurk & raer",
+    "source": null,
+    "tags": [
+      "conditional",
+      "modular"
+    ],
+    "starred": 2
+  },
+  {
+    "formula": "10*(t&5*t|t>>6|(t&32768?-6*t/7:(t&65536?-9*t&100:-9*(t&100))/11))",
+    "name": "a quite complex one using conditionals",
+    "author": "Paralax",
+    "source": "http://www.pouet.net/topic.php?which=8357&page=6#c388670",
+    "tags": [
+      "conditional"
+    ],
+    "starred": 2
+  },
+  {
+    "formula": "t*(4|t>>13&3)>>(~t>>11&1)&128|t*(t>>11&t>>13)*(~t>>9&3)&127",
+    "name": "stimme_8306",
+    "author": "stimmer",
+    "source": "https://forum.arduino.cc/t/one-line-algorithmic-music/73409",
+    "tags": [
+      "general"
+    ],
+    "starred": 2
+  },
+  {
+    "formula": "t*(3+(1^t>>10&5))*(5+(3&t>>14))>>(t>>8&3)",
+    "name": "Another attempt at melody construction (\"Running man\")",
+    "author": "viznut",
+    "source": "http://www.pouet.net/topic.php?which=8357&page=9#c388930",
+    "tags": [
+      "sierpinski",
+      "melodic",
+      "classic"
+    ],
+    "starred": 2
+  },
+  {
+    "formula": "t*(0xCA98CA98>>(t>>9&30)&15)|t>>8",
+    "name": "rrrola_2230",
+    "author": "rrrola",
+    "source": "http://www.pouet.net/topic.php?which=8357&page=9#c388902",
+    "tags": [
+      "sierpinski",
+      "hex-melody"
+    ],
+    "starred": 2
+  },
+  {
+    "formula": "t*(0xCA98>>(t>>9&14)&15)|t>>8",
+    "name": "slightly shorter version of rrola's",
+    "author": "ryg",
+    "source": "http://www.pouet.net/topic.php?which=8357&page=9#c388929",
+    "tags": [
+      "sierpinski",
+      "hex-melody"
+    ],
+    "starred": 2
+  },
+  {
+    "formula": "t*(322376503>>(t>>13&27)&127)|t>>4|t<<5",
+    "name": "The fall of Derp Herp",
+    "author": "marmakoide",
+    "source": "http://www.pouet.net/topic.php?which=8357&page=10#c388980",
+    "tags": [
+      "general"
+    ],
+    "starred": 2
+  },
+  {
+    "formula": "t>>6^t&37|t+(t^t>>11)-t*((t%24?2:6)&t>>11)^t<<1&(t&598?t>>4:t>>10)",
+    "name": "A bit long I suppose...but nice and soothing. Featuring a snippet from yumeji on pouet.net",
+    "author": "beyon",
+    "source": "http://countercomplex.blogspot.com/2011/10/algorithmic-symphonies-from-one-line-of.html?showComment=1318081308422#c4945456935852459432",
+    "tags": [
+      "conditional",
+      "ambient"
+    ],
+    "starred": 2
+  },
+  {
+    "formula": "((((t>>10&44)%32>>1)+((t>>9&44)%32>>1))*(32768>t%65536?1:.8)*t|t>>3)*(t|t>>8|t>>6)",
+    "name": "son of a glitch",
+    "author": "Xaser",
+    "source": "https://battleofthebits.org/arena/Entry/son+of+a+glitch.txt/17660/",
+    "tags": [
+      "sierpinski",
+      "conditional",
+      "complex"
+    ],
+    "starred": 2
+  },
+  {
+    "formula": "t*(4&t>>14)+t*(3-(4&t>>10))*(2+(5&t>>12))",
+    "name": "sounds so emotional...",
+    "author": "getDolphinedLol",
+    "source": "https://www.reddit.com/r/bytebeat/comments/r7xva3/sounds_so_emotional_16k_hz/",
+    "tags": [
+      "general"
+    ],
+    "starred": 2,
+    "sample_rate": 16000
+  },
+  {
+    "formula": "(t>>10^t>>11)%5*((t>>14&3^t>>15&1)+1)*t%99+((3+(t>>14&3)-(t>>16&1))/3*t%99&64)",
+    "name": "Fractalized Past",
+    "author": "lhphr",
+    "source": "https://dollchan.net/btb/res/44.html#69",
+    "tags": [
+      "general"
+    ],
+    "starred": 2
+  },
+  {
+    "formula": "2*t+2^t*(1<<((t>>8^(t>>8)+(t>>16))+1)%7)",
+    "name": "WARP_TUNNEL",
+    "author": "Chasyxx",
+    "source": "https://www.reddit.com/r/bytebeat/comments/10iv4dc/warp_tunnel/",
+    "tags": [
+      "arpeggio"
+    ],
+    "starred": 2
+  },
+  {
+    "formula": "t*(42&t>>10)",
+    "name": "anon_1843",
+    "author": null,
+    "source": "http://viznut.fi/demos/unix/bytebeat_formulas.txt",
+    "tags": [
+      "minimal"
+    ],
+    "starred": 2
+  },
+  {
+    "formula": "131072>t%262144?t/64>>3&2*t&10*t|t>>5&6*t&(t>>4|t>>5):131072<t%262144&163840>t%262144?t>>4&8*t&(t>>5|t>>4)|3*t&10*t:163840<t%262144&196608>t%262144?t>>4&8*t&(t>>5|t>>4)|3*t&6*t:196608<t%262144&229376>t%262144?t>>4&8*t&(t>>5|t>>4)|4*t&6*t:229376<t%262144&245760>t%262144?t>>4&8*t&(t>>5|t>>4)|4*t&2*t:t>>4&8*t&t>>4|(4*t&2*t)>>20",
+    "name": "1) THE SWINGS",
+    "author": "Anonymous from russian imageboards",
+    "source": null,
+    "tags": [
+      "sierpinski",
+      "conditional",
+      "complex"
+    ],
+    "starred": 2
+  },
+  {
+    "formula": "129E3>t?(35E3>t?8:84E3>t?9:8)*t|(t>>2)+(67500>t?13:98E3>t?12:13)*t|t>>3|t>>5:0",
+    "name": "4) CAT-GIRL",
+    "author": "Anonymous from russian imageboards",
+    "source": null,
+    "tags": [
+      "conditional"
+    ],
+    "starred": 2
+  },
+  {
+    "formula": "10*(t>>6|t|t>>(t>>16))+(7&t>>11)",
+    "name": "Sin() isn't kosher, people!",
+    "author": "viznut",
+    "source": "https://www.pouet.net/topic.php?which=8357&page=4#c388477",
+    "tags": [
+      "classic"
+    ],
+    "starred": 1
+  },
+  {
+    "formula": "(t&64|t>>5)^(t&33|t>>8)^(t&14|t>>9|t&76)^(t|187)^t*(t>>8&838+t>>13)&644",
+    "name": "robot out of control",
+    "author": "frenzy",
+    "source": "http://www.pouet.net/topic.php?which=8357&page=6#c388680",
+    "tags": [
+      "sierpinski"
+    ],
+    "starred": 1
+  },
+  {
+    "formula": "9*t&t>>4|5*t&t>>7|3*t&t>>10",
+    "name": "remix of miiro's 1-line symphony",
+    "author": "stephth",
+    "source": "https://news.ycombinator.com/item?id=3063359#3064986",
+    "tags": [
+      "sierpinski"
+    ],
+    "starred": 1
+  },
+  {
+    "formula": "t&598?t>>4:t>>10",
+    "name": "generic 3/4 buildup",
+    "author": "yumeji",
+    "source": "https://www.pouet.net/topic.php?which=8357&page=6#c388717",
+    "tags": [
+      "conditional",
+      "minimal"
+    ],
+    "starred": 1
+  },
+  {
+    "formula": "t|t%255|t%257",
+    "name": "\"fractal trees\", 216's version",
+    "author": "Danharaj & 216",
+    "source": "http://www.reddit.com/r/programming/comments/kyj77/algorithmic_symphonies_from_one_line_of_code_how/",
+    "tags": [
+      "modular",
+      "minimal"
+    ],
+    "starred": 1
+  },
+  {
+    "formula": "((t>>1)*(15&0x234568a0>>(t>>8&28))|t>>1>>(t>>11)^t>>12)+(t>>4&t&24)",
+    "name": "chip arpeggio that eats itself",
+    "author": "kb_",
+    "source": "http://www.pouet.net/topic.php?which=8357&page=8#c388898",
+    "tags": [
+      "sierpinski",
+      "hex-melody",
+      "arpeggio"
+    ],
+    "starred": 1,
+    "sample_rate": 44100
+  },
+  {
+    "formula": "(t&t>>12)*(t>>4|t>>8)",
+    "name": "krcko_753",
+    "author": "krcko",
+    "source": "http://viznut.fi/demos/unix/bytebeat_formulas.txt",
+    "tags": [
+      "sierpinski"
+    ],
+    "starred": 1
+  },
+  {
+    "formula": "(~t>>2)*((127&t*(7&t>>10))<(245&t*(2+(5&t>>14))))",
+    "name": "Bassline #countercomplex",
+    "author": "tejeez",
+    "source": "http://viznut.fi/demos/unix/bytebeat_formulas.txt",
+    "tags": [
+      "bass"
+    ],
+    "starred": 1
+  },
+  {
+    "formula": "(t>>9^(t>>9)-1^1)%13*t",
+    "name": "Good old fractal melody",
+    "author": "Blueberry",
+    "source": "http://www.pouet.net/topic.php?which=8357&page=12#c389114",
+    "tags": [
+      "melodic"
+    ],
+    "starred": 1
+  },
+  {
+    "formula": "2*(t>>5&t)-(t>>5)+t*(t>>14&14)",
+    "name": "#countercomplex \"moon scanner generalization\", based on jaffa's formula",
+    "author": "viznut",
+    "source": "http://viznut.fi/demos/unix/bytebeat_formulas.txt",
+    "tags": [
+      "classic"
+    ],
+    "starred": 1
+  },
+  {
+    "formula": "t%25-(t>>2|15*t|t%227)-t>>3|(t>>5&1663*(t<<5)|(t>>3)%1544)/(t%17|t%2048)",
+    "name": "Slow progression with 8-bit Atari inspired sounds",
+    "author": "visy",
+    "source": "http://www.pouet.net/topic.php?which=8357&page=13#c389250",
+    "tags": [
+      "general"
+    ],
+    "starred": 1
+  },
+  {
+    "formula": "20*t*t*(t>>11)/7",
+    "name": "george_1602",
+    "author": "George",
+    "source": "http://countercomplex.blogspot.com/2011/10/algorithmic-symphonies-from-one-line-of.html?showComment=1318282586154#c3276288453210259061",
+    "tags": [
+      "minimal"
+    ],
+    "starred": 1
+  },
+  {
+    "formula": "t>>4|t*t*(t>>6&8^8)*(t>>11^t/3>>12)/(7+(t>>10&t>>14&3))",
+    "name": "a bare-bones version",
+    "author": "yehar",
+    "source": "http://www.pouet.net/topic.php?which=8357&page=21#c401690",
+    "tags": [
+      "general"
+    ],
+    "starred": 1
+  },
+  {
+    "formula": "t*t/(t>>12&t>>8)<<7",
+    "name": "ONE MILLION alarm clocks",
+    "author": "yehar",
+    "source": "http://www.pouet.net/topic.php?which=8357&page=21#c401895",
+    "tags": [
+      "sierpinski",
+      "minimal"
+    ],
+    "starred": 1
+  },
+  {
+    "formula": "(~t>>2)*(2+(42&2*t*(7&t>>10))<(24&t*((3&t>>14)+2)))",
+    "name": "isislo_1754",
+    "author": "isislovecruft",
+    "source": null,
+    "tags": [
+      "general"
+    ],
+    "starred": 1
+  },
+  {
+    "formula": "t*(1+(t>>10)*(43+2*(t>>15-(t>>16)%13)%8)%8)*(1+(t>>14)%4)",
+    "name": "wireta_9345",
+    "author": "wiretapped",
+    "source": null,
+    "tags": [
+      "general"
+    ],
+    "starred": 1
+  },
+  {
+    "formula": "(t*(3+(4+(t>>12)%2)*(t>>10)%7)&128)*.5*(.15+(t>>9)%2)",
+    "name": "fiesta",
+    "author": "cce",
+    "source": "https://battleofthebits.org/arena/Entry/fiesta/17514/",
+    "tags": [
+      "general"
+    ],
+    "starred": 1
+  },
+  {
+    "formula": "t/((t>>3-(t>>14)%2)%(26>>(t>>16)%3))%1024/12<<9/(t>>5&127)",
+    "name": "buzzy grindy beat",
+    "author": "SArpnt",
+    "source": "https://www.reddit.com/r/bytebeat/comments/imprs9/buzzy_grindy_beat/",
+    "tags": [
+      "rhythmic",
+      "harsh"
+    ],
+    "starred": 1
+  },
+  {
+    "formula": "t*((t/2>>10|t%16*t>>8)&8*t>>12&18)|-(t/16)+64",
+    "name": "remix of \"I hear the long meowing of a cat :)\" by SthephanShi",
+    "author": "RealZynx92",
+    "source": "https://www.reddit.com/r/bytebeat/comments/pz264e/remix_of_i_hear_the_long_meowing_of_a_cat/",
+    "tags": [
+      "sierpinski"
+    ],
+    "starred": 1
+  },
+  {
+    "formula": "(t&t/2&t/4)*t/4E3",
+    "name": "thing",
+    "author": "GDPlayer_1035",
+    "source": "https://www.reddit.com/r/bytebeat/comments/q8cqdv/thing/",
+    "tags": [
+      "minimal"
+    ],
+    "starred": 1,
+    "sample_rate": 44100
+  },
+  {
+    "formula": "t*(t&8192?7:5)*(6-(3&t>>8)+(3&t>>9))>>(3&-t>>(t&2048?2:11))|t>>3",
+    "name": "Blobfish Party (made by experimenting with \"The time is running out!\")",
+    "author": "getDolphinedLol",
+    "source": "https://www.reddit.com/r/bytebeat/comments/rez7uh/blobfish_party_made_by_experimenting_with_the/",
+    "tags": [
+      "sierpinski",
+      "conditional"
+    ],
+    "starred": 1,
+    "sample_rate": 11025
+  },
+  {
+    "formula": "(t*(4|7&t>>13)>>(~t>>11&1)&128)+(t*(t>>11&t>>13)*(~t>>9&3)&64)",
+    "name": "stimmer but its all square",
+    "author": "Decent-Manager-6169",
+    "source": "https://www.reddit.com/r/bytebeat/comments/rlczbs/stimmer_but_its_all_square/",
+    "tags": [
+      "general"
+    ],
+    "starred": 1
+  },
+  {
+    "formula": "-t*(0xCA98CA98>>(-t>>9&30)&15)|-t>>8",
+    "name": "Completely Reverse of \"rrrola\"",
+    "author": "Decent-Manager-6169",
+    "source": "https://www.reddit.com/r/bytebeat/comments/rwdxp0/completely_reverse_of_rrrola/",
+    "tags": [
+      "sierpinski",
+      "hex-melody"
+    ],
+    "starred": 1
+  },
+  {
+    "formula": "((t>>9^(t>>9)-1^1)%13*t&31)*(2+(t>>4))",
+    "name": "Duck Hunt",
+    "author": "Diicorp95",
+    "source": "https://www.reddit.com/r/bytebeat/comments/s4oi7c/11025_hz_duck_hunt/",
+    "tags": [
+      "general"
+    ],
+    "starred": 1,
+    "sample_rate": 11025
+  },
+  {
+    "formula": "~t>>3&(t>>11&1?5:4-(t>>12&1))*t&(t>>7)+t",
+    "name": "Bytebeat Polka",
+    "author": "May_I_Change_My_Name",
+    "source": "https://www.reddit.com/r/bytebeat/comments/ye43du/bytebeat_polka/",
+    "tags": [
+      "conditional",
+      "rhythmic"
+    ],
+    "starred": 1,
+    "sample_rate": 11025
+  },
+  {
+    "formula": "(((t&t>>12)*(t>>4|t>>8)&255)+((t>>12)-1&1?t^t>>t^(t^t>>t)+((t>>15)+1):0))/2",
+    "name": "Modem melody II",
+    "author": "Chasyxx",
+    "source": "https://www.reddit.com/r/bytebeat/comments/10bh30y/modem_melody_ii/",
+    "tags": [
+      "sierpinski",
+      "conditional",
+      "melodic"
+    ],
+    "starred": 1,
+    "sample_rate": 32000
+  },
+  {
+    "formula": "t>>9&(2*t&8*t|t/32&36*t&18*t&9*t|t/128&32*t&t/64*t|t/16&t/4|t/32&t/16|t/12&t/8&t/6)",
+    "name": "WhiskedAwayToPomerania",
+    "author": "wyngwyrm",
+    "source": "https://battleofthebits.org/arena/Entry/WhiskedAwayToPomerania.txt/57975/",
+    "tags": [
+      "complex"
+    ],
+    "starred": 1
+  },
+  {
+    "formula": "((-t>>2&255)*((127&t*(7&t>>10))<(245&t*(2+(5&t>>14))))%256+(-t>>2&255)*(2+(42&2*t*(7&t>>10))<(24&t*((3&t>>14)+2)))%256)/2",
+    "name": "combination bassline + isislovecruft",
+    "author": "Rio zack",
+    "source": "https://dollchan.net/btb/res/204.html#450",
+    "tags": [
+      "modular",
+      "bass",
+      "complex"
+    ],
+    "starred": 1
+  },
+  {
+    "formula": "t*(0xCA98CA98>>(t>>9&(t>>10))&15)&t>>8",
+    "name": "slightly improved version of rrola's",
+    "author": "cokufaqikk",
+    "source": "http://www.pouet.net/topic.php?which=8357&page=9#c388929",
+    "tags": [
+      "sierpinski",
+      "hex-melody"
+    ],
+    "starred": 1
+  },
+  {
+    "formula": "t>>5|(t>>2)*(t>>5)",
+    "name": "Explosions",
+    "author": null,
+    "source": null,
+    "tags": [
+      "minimal"
+    ],
+    "starred": 1
+  },
+  {
+    "formula": "t/(t%(t>>8|t>>16))",
+    "name": "Extremely loud grinding machine",
+    "author": "Unknown",
+    "source": null,
+    "tags": [
+      "harsh",
+      "minimal"
+    ],
+    "starred": 1
+  },
+  {
+    "formula": "t*t/(1+(t>>9&t>>8))&128",
+    "name": "Everything is broken",
+    "author": "Unknown",
+    "source": null,
+    "tags": [
+      "sierpinski"
+    ],
+    "starred": 1
+  },
+  {
+    "formula": "430*(5*t>>11|5*t>>1)",
+    "name": "2) ZEMFIRA",
+    "author": "Anonymous from russian imageboards",
+    "source": "http://arhivach.ng/thread/28592/#71681967",
+    "tags": [
+      "general"
+    ],
+    "starred": 1
+  }
+]

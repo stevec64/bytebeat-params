@@ -1,0 +1,11 @@
+{
+  "name": "bytebeat-params-dashboard",
+  "version": "1.0.0",
+  "description": "ByteBeat Parameter Search Dashboard",
+  "main": "server.js",
+  "dependencies": {
+    "express": "^4.18.0",
+    "ws": "^8.16.0",
+    "chokidar": "^3.5.0"
+  }
+}

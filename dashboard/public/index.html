@@ -162,6 +162,48 @@
         .param-badge.fair { background: #d2992220; border: 1px solid #d29922; color: #d29922; }
         .param-badge.poor { background: #da363320; border: 1px solid #da3633; color: #f85149; }
 
+        /* Zoom controls */
+        .zoom-controls {
+            position: absolute;
+            bottom: 12px;
+            right: 12px;
+            display: flex;
+            gap: 4px;
+            z-index: 10;
+        }
+        .zoom-controls button {
+            width: 32px;
+            height: 32px;
+            padding: 0;
+            margin: 0;
+            background: #161b22;
+            border: 1px solid #30363d;
+            color: #e6edf3;
+            border-radius: 6px;
+            font-size: 16px;
+            line-height: 1;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .zoom-controls button:hover { background: #21262d; border-color: #58a6ff; }
+
+        /* Batch tier badges */
+        .tier-badge {
+            display: inline-block;
+            padding: 1px 6px;
+            border-radius: 3px;
+            font-size: 10px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.3px;
+        }
+        .tier-badge.excellent { background: #23863640; color: #3fb950; }
+        .tier-badge.good { background: #1f6feb40; color: #58a6ff; }
+        .tier-badge.fair { background: #d2992240; color: #d29922; }
+        .tier-badge.poor { background: #da363340; color: #f85149; }
+
         /* No results placeholder */
         .placeholder {
             display: flex;
@@ -226,12 +268,23 @@
                 <div class="detail" id="param-detail"></div>
             </div>
 
-            <!-- Search Results -->
+            <!-- Batch Search -->
             <div class="section">
+                <button id="batch-btn" style="background:#1f6feb;">Batch Search (All Classics)</button>
+            </div>
+
+            <!-- Search Results -->
+            <div class="section" id="results-section">
                 <h2>Results</h2>
                 <div id="results-list" class="results-list">
                     <div style="color:#484f58; font-size:13px; padding:8px;">Enter a formula and click Search</div>
                 </div>
+            </div>
+
+            <!-- Batch Results -->
+            <div class="section" id="batch-section" style="display:none">
+                <h2>Batch Results <span id="batch-count" style="color:#8b949e; font-weight:normal;"></span></h2>
+                <div id="batch-list" class="results-list"></div>
             </div>
 
             <!-- Scores -->
@@ -263,6 +316,11 @@
                 <canvas id="surface-canvas"></canvas>
                 <div class="placeholder" id="surface-placeholder">
                     3D quality surface will appear after search
+                </div>
+                <div class="zoom-controls">
+                    <button id="zoom-in-btn" title="Zoom in">+</button>
+                    <button id="zoom-out-btn" title="Zoom out">&minus;</button>
+                    <button id="zoom-reset-btn" title="Reset zoom" style="font-size:12px;">1:1</button>
                 </div>
             </div>
 

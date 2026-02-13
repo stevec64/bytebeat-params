@@ -12,6 +12,7 @@
 #include <cstdlib>
 #include <vector>
 #include <string>
+#include <algorithm>
 #ifdef _WIN32
 #include <windows.h>
 #else
@@ -29,6 +30,7 @@ struct CliArgs {
     int maxParams;
     int gridSize;
     bool dashboard;
+    bool batch;
     bool help;
 };
 
@@ -40,6 +42,7 @@ static CliArgs parse_args(int argc, char** argv) {
     args.maxParams = 2;
     args.gridSize = 64;
     args.dashboard = false;
+    args.batch = false;
     args.help = false;
 
     for (int i = 1; i < argc; i++) {
@@ -55,6 +58,8 @@ static CliArgs parse_args(int argc, char** argv) {
             args.gridSize = atoi(argv[++i]);
         } else if (strcmp(argv[i], "--dashboard") == 0) {
             args.dashboard = true;
+        } else if (strcmp(argv[i], "--batch") == 0) {
+            args.batch = true;
         } else if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
             args.help = true;
         }
@@ -208,6 +213,135 @@ static void write_results_json(
     fclose(f);
 
     printf("\nResults written to %s\n", path);
+}
+
+//=============================================================================
+// Batch Result Entry
+//=============================================================================
+
+struct BatchEntry {
+    std::string formula;
+    std::string bestExpression;
+    float paramScore;
+    const char* tier;
+    float bestPassFrac;
+    float bestMeanNeural;
+    float bestVariance;
+    float bestCombined;
+};
+
+static BatchEntry compute_batch_entry(const char* formulaStr, const std::vector<ParamResult>& results) {
+    BatchEntry entry;
+    entry.formula = formulaStr;
+    entry.paramScore = 0.0f;
+    entry.bestPassFrac = 0.0f;
+    entry.bestMeanNeural = 0.0f;
+    entry.bestVariance = 0.0f;
+    entry.bestCombined = 0.0f;
+    entry.bestExpression = formulaStr;
+
+    for (int i = 0; i < (int)results.size(); i++) {
+        const ParamScores& s = results[i].scores;
+        float varFactor = fminf(1.0f, s.variance / 100.0f);
+        float score = s.passFraction * s.meanNeural * varFactor;
+        if (score > entry.paramScore) {
+            entry.paramScore = score;
+            entry.bestPassFrac = s.passFraction;
+            entry.bestMeanNeural = s.meanNeural;
+            entry.bestVariance = s.variance;
+            entry.bestCombined = s.combined;
+            char buf[512];
+            formula_to_string(&results[i].config.formula, buf, sizeof(buf));
+            entry.bestExpression = buf;
+        }
+    }
+
+    if (entry.paramScore > 0.5f) entry.tier = "excellent";
+    else if (entry.paramScore > 0.2f) entry.tier = "good";
+    else if (entry.paramScore > 0.05f) entry.tier = "fair";
+    else entry.tier = "poor";
+
+    return entry;
+}
+
+static void write_batch_results_json(
+    const char* path,
+    std::vector<BatchEntry>& entries
+) {
+    // Sort by parameterizability score descending
+    std::sort(entries.begin(), entries.end(),
+        [](const BatchEntry& a, const BatchEntry& b) { return a.paramScore > b.paramScore; });
+
+    FILE* f = fopen(path, "w");
+    if (!f) {
+        fprintf(stderr, "Error: could not open %s for writing\n", path);
+        return;
+    }
+
+    fprintf(f, "{\n  \"type\": \"batch\",\n  \"count\": %d,\n  \"formulas\": [\n", (int)entries.size());
+
+    for (int i = 0; i < (int)entries.size(); i++) {
+        const BatchEntry& e = entries[i];
+        fprintf(f, "    {\n");
+        fprintf(f, "      \"rank\": %d,\n", i + 1);
+        fprintf(f, "      \"formula\": \"%s\",\n", json_escape(e.formula.c_str()).c_str());
+        fprintf(f, "      \"bestExpression\": \"%s\",\n", json_escape(e.bestExpression.c_str()).c_str());
+        fprintf(f, "      \"paramScore\": %.4f,\n", e.paramScore);
+        fprintf(f, "      \"tier\": \"%s\",\n", e.tier);
+        fprintf(f, "      \"bestPassFraction\": %.4f,\n", e.bestPassFrac);
+        fprintf(f, "      \"bestMeanNeural\": %.4f,\n", e.bestMeanNeural);
+        fprintf(f, "      \"bestVariance\": %.4f,\n", e.bestVariance);
+        fprintf(f, "      \"bestCombined\": %.6f\n", e.bestCombined);
+        fprintf(f, "    }%s\n", (i < (int)entries.size() - 1) ? "," : "");
+    }
+
+    fprintf(f, "  ]\n}\n");
+    fclose(f);
+    printf("\nBatch results written to %s\n", path);
+}
+
+//=============================================================================
+// Process formula for batch mode — returns results without writing per-formula JSON
+//=============================================================================
+
+static std::vector<ParamResult> process_formula_batch(
+    const char* formulaStr,
+    const ParamSearchConfig& config,
+    int index,
+    int total
+) {
+    printf("\n[%d/%d] ========================================\n", index + 1, total);
+    printf("Formula: %s\n", formulaStr);
+    printf("========================================\n");
+
+    // Write batch progress
+    params::dashboard_write_batch_progress(formulaStr, index + 1, total);
+
+    ParseResult pr = parse_expression(formulaStr);
+    if (!pr.success) {
+        fprintf(stderr, "Parse error at position %d: %s\n", pr.errorPos, pr.error);
+        return {};
+    }
+
+    char buf[512];
+    formula_to_string(&pr.formula, buf, sizeof(buf));
+    printf("Parsed:  %s\n", buf);
+
+    auto results = search_parameterizations(pr.formula, config);
+
+    if (results.empty()) {
+        printf("No parameterizable candidates found.\n");
+        return {};
+    }
+
+    printf("  Best combined: %.4f\n", results[0].scores.combined);
+
+    // Free quality grids (not needed for batch ranking)
+    for (auto& r : results) {
+        if (r.qualityGrid) { free(r.qualityGrid); r.qualityGrid = nullptr; }
+    }
+
+    return results;
 }
 
 //=============================================================================
@@ -452,8 +586,33 @@ int main(int argc, char** argv) {
         auto formulas = load_formulas_from_json(args.file);
         printf("Loaded %d formulas from %s\n", (int)formulas.size(), args.file);
 
-        for (int i = 0; i < (int)formulas.size(); i++) {
-            process_formula(formulas[i].c_str(), config);
+        if (args.batch) {
+            // Batch mode: collect parameterizability scores and rank
+            std::vector<BatchEntry> batchEntries;
+            for (int i = 0; i < (int)formulas.size(); i++) {
+                auto results = process_formula_batch(formulas[i].c_str(), config, i, (int)formulas.size());
+                BatchEntry entry = compute_batch_entry(formulas[i].c_str(), results);
+                batchEntries.push_back(entry);
+            }
+
+            // Print ranked summary
+            std::sort(batchEntries.begin(), batchEntries.end(),
+                [](const BatchEntry& a, const BatchEntry& b) { return a.paramScore > b.paramScore; });
+
+            printf("\n\n=======================================\n");
+            printf("  BATCH RESULTS — %d formulas ranked\n", (int)batchEntries.size());
+            printf("=======================================\n\n");
+            for (int i = 0; i < (int)batchEntries.size(); i++) {
+                const BatchEntry& e = batchEntries[i];
+                printf("  #%-3d [%-9s] %.4f  %s\n", i + 1, e.tier, e.paramScore, e.formula.c_str());
+                printf("       best: %s\n", e.bestExpression.c_str());
+            }
+
+            write_batch_results_json("output/batch_results.json", batchEntries);
+        } else {
+            for (int i = 0; i < (int)formulas.size(); i++) {
+                process_formula(formulas[i].c_str(), config);
+            }
         }
     }
 

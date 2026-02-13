@@ -22,6 +22,7 @@ const watchDir = path.resolve(__dirname, WATCH_DIR);
 const stateFilePath = path.join(watchDir, 'live_state.json');
 const controlFilePath = path.join(watchDir, 'control.json');
 const resultsPath = path.resolve(__dirname, RESULTS_DIR, 'results.json');
+const batchResultsPath = path.resolve(__dirname, RESULTS_DIR, 'batch_results.json');
 
 // Ensure directories exist
 if (!fs.existsSync(watchDir)) fs.mkdirSync(watchDir, { recursive: true });
@@ -193,6 +194,80 @@ app.post('/api/set-params', (req, res) => {
     res.json({ status: 'ok' });
 });
 
+app.get('/api/batch-results', (req, res) => {
+    if (fs.existsSync(batchResultsPath)) {
+        res.sendFile(batchResultsPath);
+    } else {
+        res.json({ type: 'batch', count: 0, formulas: [] });
+    }
+});
+
+app.post('/api/batch-search', (req, res) => {
+    const { gridSize } = req.body;
+    console.log('Batch search request');
+
+    // Kill any running search
+    if (searchProcess) {
+        try { searchProcess.kill(); } catch (e) {}
+        searchProcess = null;
+    }
+
+    const exePath = path.resolve(__dirname, '..', 'build', 'Release', 'bytebeat_params.exe');
+    const args = [
+        '--file', 'data/formulas.json',
+        '--batch',
+        '--grid-size', String(gridSize || 32),
+        '--max-params', '2'
+    ];
+
+    console.log('Spawning batch:', exePath, args.join(' '));
+    searchProcess = spawn(exePath, args, {
+        cwd: path.resolve(__dirname, '..'),
+        stdio: ['ignore', 'pipe', 'pipe']
+    });
+
+    searchProcess.stdout.on('data', (data) => {
+        process.stdout.write('[batch] ' + data.toString());
+    });
+
+    searchProcess.stderr.on('data', (data) => {
+        process.stderr.write('[batch] ' + data.toString());
+    });
+
+    searchProcess.on('close', (code) => {
+        console.log(`Batch process exited with code ${code}`);
+        searchProcess = null;
+        try {
+            fs.writeFileSync(stateFilePath, JSON.stringify({ status: 'idle' }));
+        } catch (e) {}
+        broadcastState();
+        // Broadcast batch results
+        setTimeout(() => {
+            if (fs.existsSync(batchResultsPath)) {
+                try {
+                    const data = fs.readFileSync(batchResultsPath, 'utf8');
+                    const msg = JSON.stringify({ type: 'batch-results', data: JSON.parse(data) });
+                    wss.clients.forEach(ws => {
+                        if (ws.readyState === WebSocket.OPEN) ws.send(msg);
+                    });
+                } catch (err) {}
+            }
+        }, 200);
+    });
+
+    searchProcess.on('error', (err) => {
+        console.error('Batch process error:', err.message);
+        searchProcess = null;
+        const errState = { status: 'error', error: err.message };
+        const msg = JSON.stringify({ type: 'state', data: errState });
+        wss.clients.forEach(ws => {
+            if (ws.readyState === WebSocket.OPEN) ws.send(msg);
+        });
+    });
+
+    res.json({ status: 'started' });
+});
+
 // Watch for file changes
 const watcher = chokidar.watch([watchDir, path.dirname(resultsPath)], {
     persistent: true,
@@ -206,6 +281,16 @@ watcher.on('change', (filePath) => {
         broadcastState();
     } else if (basename === 'results.json') {
         broadcastResults();
+    } else if (basename === 'batch_results.json') {
+        if (fs.existsSync(batchResultsPath)) {
+            try {
+                const data = fs.readFileSync(batchResultsPath, 'utf8');
+                const msg = JSON.stringify({ type: 'batch-results', data: JSON.parse(data) });
+                wss.clients.forEach(ws => {
+                    if (ws.readyState === WebSocket.OPEN) ws.send(msg);
+                });
+            } catch (err) {}
+        }
     }
 });
 

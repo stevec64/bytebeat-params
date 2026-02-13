@@ -81,6 +81,28 @@ void dashboard_write_progress(
 }
 
 //=============================================================================
+// Write Batch Progress
+//=============================================================================
+
+void dashboard_write_batch_progress(
+    const char* currentFormula,
+    int current,
+    int total
+) {
+    FILE* f = fopen(STATE_PATH, "w");
+    if (!f) return;
+
+    fprintf(f, "{\n");
+    fprintf(f, "  \"status\": \"batch\",\n");
+    fprintf(f, "  \"batchFormula\": \"%s\",\n", currentFormula ? json_esc(currentFormula).c_str() : "");
+    fprintf(f, "  \"batchProgress\": %d,\n", current);
+    fprintf(f, "  \"batchTotal\": %d,\n", total);
+    fprintf(f, "  \"progressPct\": %.1f\n", total > 0 ? (100.0f * current / total) : 0.0f);
+    fprintf(f, "}\n");
+    fclose(f);
+}
+
+//=============================================================================
 // Read Control
 //=============================================================================
 

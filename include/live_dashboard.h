@@ -30,6 +30,13 @@ void dashboard_write_progress(
     const char* currentExpr  // Expression being evaluated (or nullptr)
 );
 
+// Write batch search progress to live_dashboard/live_state.json
+void dashboard_write_batch_progress(
+    const char* currentFormula,
+    int current,        // Current formula index (1-based)
+    int total           // Total formulas
+);
+
 // Read control commands from live_dashboard/control.json
 struct DashboardControl {
     bool hasCommand;

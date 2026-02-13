@@ -17,6 +17,7 @@ let scriptNode = null;      // ScriptProcessorNode for continuous playback
 let playbackT = 0;          // Running t counter (never resets while playing)
 let playbackExpr = '';      // Current expression being played
 let searchPending = null;   // Formula we're currently searching for (null = idle)
+let userEditedFormula = false;  // True once user has typed/pasted into formula input
 
 // ============================================================================
 // WebSocket
@@ -44,6 +45,8 @@ function connect() {
                 onResults(msg.data);
             } else if (msg.type === 'state') {
                 onState(msg.data);
+            } else if (msg.type === 'batch-results') {
+                onBatchResults(msg.data);
             }
         } catch (err) {
             console.error('Message parse error:', err);
@@ -64,13 +67,14 @@ function onResults(data) {
     document.getElementById('search-btn').disabled = false;
     document.getElementById('search-btn').textContent = 'Search';
 
-    // Update formula input only if user hasn't started typing a new formula
-    if (data.formula && !searchPending) {
+    // Only auto-fill formula on initial load (before user has interacted)
+    if (data.formula && !userEditedFormula) {
         document.getElementById('formula-input').value = data.formula;
     }
     // Clear pending state when results arrive for our search
     if (searchPending && data.formula === searchPending) {
         searchPending = null;
+        userEditedFormula = false;  // Reset: results now match what's displayed
     }
 
     // Update parameterizability badge
@@ -188,9 +192,14 @@ function selectResult(idx) {
 // View state
 let viewAz = -135;   // Azimuth (degrees, horizontal rotation)
 let viewEl = 25;     // Elevation (degrees, vertical tilt)
+let viewZoom = 1.0;  // Zoom factor (1.0 = default)
+const ZOOM_MIN = 0.3, ZOOM_MAX = 5.0, ZOOM_DEFAULT = 1.0;
 let isDragging = false;
 let dragStartX = 0, dragStartY = 0;
 let dragStartAz = 0, dragStartEl = 0;
+
+// Projected grid points for click-to-select (populated during render)
+let projectedGrid = [];  // [{sx, sy, i, j}]
 
 // Mathematica-inspired color scheme (blue → cyan → green → yellow → orange)
 function mathColor(v) {
@@ -272,7 +281,7 @@ function render3D(p) {
     const el = viewEl * Math.PI / 180;
     const cosA = Math.cos(az), sinA = Math.sin(az);
     const cosE = Math.cos(el), sinE = Math.sin(el);
-    const scale = Math.min(w, h) * 0.50;
+    const scale = Math.min(w, h) * 0.50 * viewZoom;
     const perspective = 4.0;  // distance factor (higher = less perspective)
     const cx = w / 2, cy = h * 0.55;
 
@@ -304,6 +313,15 @@ function render3D(p) {
         const ny = ai - 0.5;
         const nz = ah * 0.6;
         return project3D(nx, ny, nz);
+    }
+
+    // --- Build projected grid point map for click-to-select ---
+    projectedGrid = [];
+    for (let i = 0; i < rows; i++) {
+        for (let j = 0; j < cols; j++) {
+            const [sx, sy] = gridToWorld(i, j, grid.heights[i][j]);
+            projectedGrid.push({ sx, sy, i, j });
+        }
     }
 
     // --- Build unified drawable list for depth sorting ---
@@ -502,12 +520,6 @@ function render3D(p) {
         ctx.fillText(`range: ${minH.toFixed(3)} \u2013 ${maxH.toFixed(3)}`, w / 2, 40);
     }
 
-    // Drag hint
-    ctx.fillStyle = '#999999';
-    ctx.font = '10px Segoe UI, sans-serif';
-    ctx.textAlign = 'right';
-    ctx.fillText('drag to rotate', w - 12, h - 8);
-
     // Neural badge
     const neuralBadge = document.getElementById('neural-badge');
     neuralBadge.style.display = 'inline';
@@ -515,11 +527,14 @@ function render3D(p) {
 }
 
 // --- Mouse drag rotation handlers ---
+let wasDragged = false;  // Distinguish click from drag
+
 (function initDragRotation() {
     const canvas = document.getElementById('surface-canvas');
 
     canvas.addEventListener('mousedown', (e) => {
         isDragging = true;
+        wasDragged = false;
         dragStartX = e.clientX;
         dragStartY = e.clientY;
         dragStartAz = viewAz;
@@ -531,6 +546,7 @@ function render3D(p) {
         if (!isDragging) return;
         const dx = e.clientX - dragStartX;
         const dy = e.clientY - dragStartY;
+        if (Math.abs(dx) > 3 || Math.abs(dy) > 3) wasDragged = true;
         viewAz = dragStartAz + dx * 0.5;
         viewEl = Math.max(-89, Math.min(89, dragStartEl + dy * 0.5));
         if (results && selectedIdx >= 0) {
@@ -555,7 +571,18 @@ function render3D(p) {
 function onState(data) {
     const progressEl = document.getElementById('search-progress');
 
-    if (data.status === 'searching' && data.progressTotal > 0) {
+    if (data.status === 'batch') {
+        progressEl.style.display = 'block';
+        const pct = data.progressPct || 0;
+        document.getElementById('progress-bar').style.width = pct + '%';
+        document.getElementById('progress-pct').textContent = Math.round(pct) + '%';
+        document.getElementById('progress-label').textContent =
+            `Batch ${data.batchProgress}/${data.batchTotal}`;
+        document.getElementById('progress-expr').textContent = data.batchFormula || '';
+        document.getElementById('search-btn').disabled = true;
+        document.getElementById('batch-btn').disabled = true;
+        document.getElementById('batch-btn').textContent = 'Batch searching...';
+    } else if (data.status === 'searching' && data.progressTotal > 0) {
         progressEl.style.display = 'block';
         const pct = data.progressPct || 0;
         document.getElementById('progress-bar').style.width = pct + '%';
@@ -569,6 +596,8 @@ function onState(data) {
         progressEl.style.display = 'none';
         document.getElementById('search-btn').disabled = false;
         document.getElementById('search-btn').textContent = 'Search';
+        document.getElementById('batch-btn').disabled = false;
+        document.getElementById('batch-btn').textContent = 'Batch Search (All Classics)';
         searchPending = null;
         document.getElementById('results-list').innerHTML =
             `<div style="color:#f85149; font-size:13px; padding:8px;">Search failed: ${data.error || 'unknown error'}</div>`;
@@ -576,6 +605,8 @@ function onState(data) {
         progressEl.style.display = 'none';
         document.getElementById('search-btn').disabled = false;
         document.getElementById('search-btn').textContent = 'Search';
+        document.getElementById('batch-btn').disabled = false;
+        document.getElementById('batch-btn').textContent = 'Batch Search (All Classics)';
     }
 }
 
@@ -694,6 +725,10 @@ document.getElementById('search-btn').addEventListener('click', () => {
     selectedIdx = -1;
 });
 
+document.getElementById('formula-input').addEventListener('input', () => {
+    userEditedFormula = true;
+});
+
 document.getElementById('formula-input').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && (e.ctrlKey || e.shiftKey)) {
         e.preventDefault();
@@ -718,9 +753,42 @@ document.getElementById('slider-b').addEventListener('input', (e) => {
 document.getElementById('play-btn').addEventListener('click', playFormula);
 document.getElementById('stop-btn').addEventListener('click', stopPlayback);
 
-// Canvas click to select point on surface
+// Canvas click to select point on surface via nearest projected grid point
 document.getElementById('surface-canvas').addEventListener('click', (e) => {
-    // For now, just re-render — full click-to-param mapping would need inverse projection
+    if (wasDragged) return;  // Ignore click after drag rotation
+    if (!results || selectedIdx < 0 || projectedGrid.length === 0) return;
+    const p = results.parameterizations[selectedIdx];
+    if (!p || !p.qualityGrid) return;
+
+    const canvas = document.getElementById('surface-canvas');
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+
+    // Find nearest projected grid point
+    let bestDist = Infinity, bestPt = null;
+    for (const pt of projectedGrid) {
+        const dx = pt.sx - mx, dy = pt.sy - my;
+        const d = dx * dx + dy * dy;
+        if (d < bestDist) { bestDist = d; bestPt = pt; }
+    }
+
+    if (!bestPt || bestDist > 2500) return;  // ignore clicks far from surface (>50px)
+
+    const grid = p.qualityGrid;
+    const rows = grid.heights.length;
+    const cols = grid.heights[0].length;
+    const valA = Math.round(grid.rangeA[0] + (bestPt.i / (rows - 1)) * (grid.rangeA[1] - grid.rangeA[0]));
+    const valB = Math.round(grid.rangeB[0] + (bestPt.j / (cols - 1)) * (grid.rangeB[1] - grid.rangeB[0]));
+
+    const sliderA = document.getElementById('slider-a');
+    const sliderB = document.getElementById('slider-b');
+    sliderA.value = Math.max(sliderA.min, Math.min(sliderA.max, valA));
+    sliderB.value = Math.max(sliderB.min, Math.min(sliderB.max, valB));
+    document.getElementById('val-a').textContent = sliderA.value;
+    document.getElementById('val-b').textContent = sliderB.value;
+
+    renderSurface(p);
 });
 
 // Handle window resize
@@ -728,6 +796,88 @@ window.addEventListener('resize', () => {
     if (results && selectedIdx >= 0) {
         renderSurface(results.parameterizations[selectedIdx]);
     }
+});
+
+// Scroll wheel zoom on canvas
+document.getElementById('surface-canvas').addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const zoomSpeed = 0.001;
+    viewZoom *= 1 - e.deltaY * zoomSpeed;
+    viewZoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, viewZoom));
+    if (results && selectedIdx >= 0) {
+        renderSurface(results.parameterizations[selectedIdx]);
+    }
+}, { passive: false });
+
+// Zoom buttons
+document.getElementById('zoom-in-btn').addEventListener('click', () => {
+    viewZoom = Math.min(ZOOM_MAX, viewZoom * 1.3);
+    if (results && selectedIdx >= 0) renderSurface(results.parameterizations[selectedIdx]);
+});
+document.getElementById('zoom-out-btn').addEventListener('click', () => {
+    viewZoom = Math.max(ZOOM_MIN, viewZoom / 1.3);
+    if (results && selectedIdx >= 0) renderSurface(results.parameterizations[selectedIdx]);
+});
+document.getElementById('zoom-reset-btn').addEventListener('click', () => {
+    viewZoom = ZOOM_DEFAULT;
+    if (results && selectedIdx >= 0) renderSurface(results.parameterizations[selectedIdx]);
+});
+
+// ============================================================================
+// Batch Search
+// ============================================================================
+
+function onBatchResults(data) {
+    if (!data || !data.formulas || data.formulas.length === 0) return;
+
+    const section = document.getElementById('batch-section');
+    section.style.display = 'block';
+    document.getElementById('batch-count').textContent = `(${data.formulas.length} formulas)`;
+
+    const list = document.getElementById('batch-list');
+    list.innerHTML = data.formulas.map((f, i) => `
+        <div class="result-item" onclick="batchSelect(${i})" data-batch-idx="${i}">
+            <span class="rank">#${f.rank}</span>
+            <span class="score">${f.paramScore.toFixed(3)}</span>
+            <span class="tier-badge ${f.tier}">${f.tier}</span>
+            <div class="expr">${escapeHtml(f.formula)}</div>
+            <div style="font-size:11px; color:#8b949e; margin-top:2px;">
+                Best: ${escapeHtml(f.bestExpression)}
+            </div>
+        </div>
+    `).join('');
+
+    // Store batch data for selection
+    window._batchData = data.formulas;
+}
+
+function batchSelect(idx) {
+    if (!window._batchData || !window._batchData[idx]) return;
+    const f = window._batchData[idx];
+
+    // Set the formula input and trigger a search on this formula
+    document.getElementById('formula-input').value = f.formula;
+    userEditedFormula = false;
+    document.getElementById('search-btn').click();
+}
+
+document.getElementById('batch-btn').addEventListener('click', () => {
+    const gridSize = parseInt(document.getElementById('grid-size').value) || 32;
+
+    fetch('/api/batch-search', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ gridSize })
+    });
+
+    document.getElementById('batch-btn').disabled = true;
+    document.getElementById('batch-btn').textContent = 'Batch searching...';
+    document.getElementById('search-btn').disabled = true;
+    document.getElementById('search-progress').style.display = 'block';
+    document.getElementById('progress-bar').style.width = '0%';
+    document.getElementById('progress-pct').textContent = '0%';
+    document.getElementById('progress-label').textContent = 'Starting batch search...';
+    document.getElementById('progress-expr').textContent = '';
 });
 
 // ============================================================================

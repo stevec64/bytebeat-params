@@ -124,25 +124,27 @@ std::vector<ParamConfig> enumerate_parameterizations(
     std::vector<ParamConfig> configs;
     int n = (int)candidates.size();
 
-    // 1-parameter configs
-    for (int i = 0; i < n; i++) {
-        ParamConfig cfg;
-        cfg.formula = f;
-        cfg.numSlots = 1;
+    // 1-parameter configs (only when maxParams == 1)
+    if (maxParams < 2) {
+        for (int i = 0; i < n; i++) {
+            ParamConfig cfg;
+            cfg.formula = f;
+            cfg.numSlots = 1;
 
-        int idx = candidates[i];
-        int origData = GET_TOKEN_DATA(f.tokens[idx]);
-        int origValue = (origData == VALUE_T) ? 0 : resolve_constant_host(origData);
+            int idx = candidates[i];
+            int origData = GET_TOKEN_DATA(f.tokens[idx]);
+            int origValue = (origData == VALUE_T) ? 0 : resolve_constant_host(origData);
 
-        cfg.slots[0].tokenIndex = idx;
-        cfg.slots[0].originalValue = origValue;
-        cfg.slots[0].name = 'a';
-        auto_detect_range(f, idx, cfg.slots[0].rangeMin, cfg.slots[0].rangeMax);
+            cfg.slots[0].tokenIndex = idx;
+            cfg.slots[0].originalValue = origValue;
+            cfg.slots[0].name = 'a';
+            auto_detect_range(f, idx, cfg.slots[0].rangeMin, cfg.slots[0].rangeMax);
 
-        cfg.formula.tokens[idx] = MAKE_A_TOKEN();
-        memset(&cfg.slots[1], 0, sizeof(ParamSlot));
+            cfg.formula.tokens[idx] = MAKE_A_TOKEN();
+            memset(&cfg.slots[1], 0, sizeof(ParamSlot));
 
-        configs.push_back(cfg);
+            configs.push_back(cfg);
+        }
     }
 
     // 2-parameter configs
@@ -262,55 +264,68 @@ static float compute_axis_smoothness(
 }
 
 //=============================================================================
-// Scoring: Variance over 2D grid
+// Scoring: Per-axis variance
+// Sweep along one axis (hold other at midpoint), measure pairwise mel distance
 //=============================================================================
 
-static float compute_variance(
+static float compute_axis_variance(
     SweepBuffers* sweep,
     const ParamConfig& cfg,
-    int gridSize,
+    int axisIdx,
+    int numSteps,
     int samplesPerFormula
 ) {
-    int gridA = gridSize;
-    int gridB = (cfg.numSlots == 2) ? gridSize : 1;
-    int numPoints = gridA * gridB;
+    int rangeMin = cfg.slots[axisIdx].rangeMin;
+    int rangeMax = cfg.slots[axisIdx].rangeMax;
 
-    int rangeA_min = cfg.slots[0].rangeMin;
-    int rangeA_max = cfg.slots[0].rangeMax;
-    int rangeB_min = (cfg.numSlots == 2) ? cfg.slots[1].rangeMin : 0;
-    int rangeB_max = (cfg.numSlots == 2) ? cfg.slots[1].rangeMax : 0;
+    int otherValue = 0;
+    if (cfg.numSlots == 2) {
+        int otherIdx = 1 - axisIdx;
+        otherValue = (cfg.slots[otherIdx].rangeMin + cfg.slots[otherIdx].rangeMax) / 2;
+    }
 
-    int* paramA = (int*)malloc(numPoints * sizeof(int));
-    int* paramB = (int*)malloc(numPoints * sizeof(int));
-    sweep_generate_grid(paramA, paramB, gridA, gridB, rangeA_min, rangeA_max, rangeB_min, rangeB_max);
+    int rangeSize = rangeMax - rangeMin + 1;
+    if (numSteps > rangeSize) numSteps = rangeSize;
+    if (numSteps < 2) return 0.0f;
 
-    sweep_run(sweep, cfg.formula, paramA, paramB, numPoints);
+    // Generate 1D sweep
+    int* paramA = (int*)malloc(numSteps * sizeof(int));
+    int* paramB = (int*)malloc(numSteps * sizeof(int));
+    bool sweepA = (axisIdx == 0);
+    sweep_generate_1d(paramA, paramB, numSteps, rangeMin, rangeMax, otherValue, sweepA);
+
+    sweep_run(sweep, cfg.formula, paramA, paramB, numSteps);
     cudaDeviceSynchronize();
 
     // Compute mel spectrograms
-    params::mel_init(numPoints, samplesPerFormula);
+    params::mel_init(numSteps, samplesPerFormula);
     float* d_mels;
-    cudaMalloc(&d_mels, (size_t)numPoints * params::MEL_FLOATS_PER_SAMPLE * sizeof(float));
-    params::audio_to_mel(sweep->d_audio, d_mels, numPoints, samplesPerFormula);
+    cudaMalloc(&d_mels, (size_t)numSteps * params::MEL_FLOATS_PER_SAMPLE * sizeof(float));
+    params::audio_to_mel(sweep->d_audio, d_mels, numSteps, samplesPerFormula);
     cudaDeviceSynchronize();
 
-    // Sample pairwise distances (up to 1000 pairs)
-    int maxPairs = 1000;
+    // Sample pairwise distances across the sweep
+    // Use spread-out pairs to capture full-range diversity (not just adjacent)
+    int maxPairs = 500;
     int numPairs = 0;
     float totalDist = 0.0f;
 
-    // Use sequential pairs for simplicity (adjacent in grid order)
-    // This samples local + global diversity
-    int step = numPoints > maxPairs ? numPoints / maxPairs : 1;
-    for (int i = 0; i < numPoints - step && numPairs < maxPairs; i += step) {
-        int j = i + step;
-        if (j >= numPoints) break;
+    // Evenly spaced pairs spanning the full range
+    for (int i = 0; i < numSteps && numPairs < maxPairs; i++) {
+        // Compare against points at 1/4, 1/2, 3/4 of the way through
+        int offsets[] = { numSteps / 4, numSteps / 2, numSteps * 3 / 4 };
+        for (int k = 0; k < 3 && numPairs < maxPairs; k++) {
+            int j = (i + offsets[k]) % numSteps;
+            if (j == i) continue;
 
-        const float* melA = d_mels + (size_t)i * params::MEL_FLOATS_PER_SAMPLE;
-        const float* melB = d_mels + (size_t)j * params::MEL_FLOATS_PER_SAMPLE;
-        float dist = params::mel_l2_distance(melA, melB);
-        totalDist += dist;
-        numPairs++;
+            const float* melA_ptr = d_mels + (size_t)i * params::MEL_FLOATS_PER_SAMPLE;
+            const float* melB_ptr = d_mels + (size_t)j * params::MEL_FLOATS_PER_SAMPLE;
+            float dist = params::mel_l2_distance(melA_ptr, melB_ptr);
+            if (isfinite(dist)) {
+                totalDist += dist;
+                numPairs++;
+            }
+        }
     }
 
     float meanDist = (numPairs > 0) ? totalDist / numPairs : 0.0f;
@@ -489,10 +504,20 @@ std::vector<ParamResult> search_parameterizations(
             scores.smoothness = scores.smoothnessA;
         }
 
-        // Variance
-        int varianceGrid = (config.gridSize > 32) ? 32 : config.gridSize;  // Use smaller grid for speed
-        scores.variance = compute_variance(&sweep, cfg, varianceGrid, config.samplesPerFormula);
-        printf("  variance=%.2f", scores.variance);
+        // Per-axis variance
+        int varianceSteps = (config.gridSize > 32) ? 32 : config.gridSize;
+        scores.varianceA = compute_axis_variance(&sweep, cfg, 0, varianceSteps, config.samplesPerFormula);
+        printf("  varA=%.2f", scores.varianceA);
+
+        if (cfg.numSlots == 2) {
+            scores.varianceB = compute_axis_variance(&sweep, cfg, 1, varianceSteps, config.samplesPerFormula);
+            printf("  varB=%.2f", scores.varianceB);
+            scores.variance = sqrtf(scores.varianceA * scores.varianceB);
+        } else {
+            scores.varianceB = 0.0f;
+            scores.variance = scores.varianceA;
+        }
+        printf("  var=%.2f", scores.variance);
 
         // Neural quality grid
         int neuralGrid = (config.gridSize > 16) ? 16 : config.gridSize;

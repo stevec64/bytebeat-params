@@ -13,6 +13,9 @@ let results = null;         // Full results data
 let selectedIdx = -1;       // Currently selected parameterization
 let audioCtx = null;        // Web Audio context
 let isPlaying = false;
+let scriptNode = null;      // ScriptProcessorNode for continuous playback
+let playbackT = 0;          // Running t counter (never resets while playing)
+let playbackExpr = '';      // Current expression being played
 
 // ============================================================================
 // WebSocket
@@ -54,6 +57,11 @@ function connect() {
 function onResults(data) {
     results = data;
     const list = document.getElementById('results-list');
+
+    // Update formula input to reflect current search
+    if (data.formula) {
+        document.getElementById('formula-input').value = data.formula;
+    }
 
     if (!data.parameterizations || data.parameterizations.length === 0) {
         list.innerHTML = '<div style="color:#484f58; font-size:13px; padding:8px;">No results found</div>';
@@ -105,15 +113,17 @@ function selectResult(idx) {
         sliderB.min = paramB.min;
         sliderB.max = paramB.max;
         sliderB.value = paramB.original;
-        sliderB.parentElement.parentElement.style.display = 'block';
+        sliderB.parentElement.style.display = 'block';
     } else {
-        sliderB.parentElement.parentElement.style.display = 'none';
+        sliderB.parentElement.style.display = 'none';
     }
     document.getElementById('val-b').textContent = sliderB.value;
 
     // Update scores
     const s = p.scores;
     document.getElementById('score-smooth').textContent = s.smoothness.toFixed(4);
+    document.getElementById('score-var-a').textContent = (s.varianceA || 0).toFixed(2);
+    document.getElementById('score-var-b').textContent = (s.varianceB || 0).toFixed(2);
     document.getElementById('score-var').textContent = s.variance.toFixed(2);
     document.getElementById('score-neural').textContent = s.meanNeural.toFixed(3);
     document.getElementById('score-pass').textContent = (s.passFraction * 100).toFixed(0) + '%';
@@ -131,140 +141,371 @@ function selectResult(idx) {
 }
 
 // ============================================================================
-// 3D Surface Rendering (Canvas 2D isometric projection)
+// 3D Surface Visualization — Interactive with rotation, perspective, axes
 // ============================================================================
 
-function renderSurface(p) {
-    const canvas = document.getElementById('surface-canvas');
-    const container = document.getElementById('surface-container');
-    const placeholder = document.getElementById('surface-placeholder');
+// View state
+let viewAz = -135;   // Azimuth (degrees, horizontal rotation)
+let viewEl = 25;     // Elevation (degrees, vertical tilt)
+let isDragging = false;
+let dragStartX = 0, dragStartY = 0;
+let dragStartAz = 0, dragStartEl = 0;
 
-    if (!p.qualityGrid || !p.qualityGrid.heights) {
-        placeholder.style.display = 'flex';
-        return;
+// Mathematica-inspired color scheme (blue → cyan → green → yellow → orange)
+function mathColor(v) {
+    v = Math.max(0, Math.min(1, v));
+    const stops = [
+        [0.00, 59, 76, 192],   // deep blue
+        [0.25, 98, 141, 208],  // steel blue
+        [0.50, 140, 198, 168], // teal/sage
+        [0.75, 220, 195, 105], // warm gold
+        [1.00, 234, 137, 53],  // orange
+    ];
+    for (let k = 0; k < stops.length - 1; k++) {
+        if (v <= stops[k + 1][0]) {
+            const t = (v - stops[k][0]) / (stops[k + 1][0] - stops[k][0]);
+            const r = Math.round(stops[k][1] + t * (stops[k + 1][1] - stops[k][1]));
+            const g = Math.round(stops[k][2] + t * (stops[k + 1][2] - stops[k][2]));
+            const b = Math.round(stops[k][3] + t * (stops[k + 1][3] - stops[k][3]));
+            return `rgb(${r},${g},${b})`;
+        }
     }
-    placeholder.style.display = 'none';
+    return `rgb(234,137,53)`;
+}
 
+function setupCanvas(container) {
+    const canvas = document.getElementById('surface-canvas');
     const rect = container.getBoundingClientRect();
     canvas.width = rect.width * devicePixelRatio;
     canvas.height = rect.height * devicePixelRatio;
     canvas.style.width = rect.width + 'px';
     canvas.style.height = rect.height + 'px';
-
     const ctx = canvas.getContext('2d');
     ctx.scale(devicePixelRatio, devicePixelRatio);
     ctx.clearRect(0, 0, rect.width, rect.height);
+    return { ctx, w: rect.width, h: rect.height };
+}
+
+function renderSurface(p) {
+    const container = document.getElementById('surface-container');
+    const placeholder = document.getElementById('surface-placeholder');
+    if (!p.qualityGrid || !p.qualityGrid.heights) {
+        placeholder.style.display = 'flex';
+        return;
+    }
+    placeholder.style.display = 'none';
+    render3D(p);
+}
+
+function render3D(p) {
+    const container = document.getElementById('surface-container');
+    const { ctx, w, h } = setupCanvas(container);
+
+    // White background (Mathematica-style)
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, w, h);
 
     const grid = p.qualityGrid;
     const rows = grid.heights.length;
-    const cols = grid.heights[0] ? grid.heights[0].length : 0;
-    if (rows === 0 || cols === 0) return;
-
-    // Isometric projection parameters
-    const centerX = rect.width / 2;
-    const centerY = rect.height * 0.55;
-    const scaleX = Math.min(rect.width * 0.35, 300) / Math.max(rows, cols);
-    const scaleY = scaleX * 0.5;
-    const heightScale = rect.height * 0.25;
-
-    // Get current slider values for crosshair
-    const sliderA = document.getElementById('slider-a');
-    const sliderB = document.getElementById('slider-b');
-    const curA = parseInt(sliderA.value);
-    const curB = parseInt(sliderB.value);
-
-    // Map param values to grid indices
+    const cols = grid.heights[0].length;
     const rangeA = grid.rangeA;
     const rangeB = grid.rangeB;
+
+    // Slider crosshair
+    const curA = parseInt(document.getElementById('slider-a').value);
+    const curB = parseInt(document.getElementById('slider-b').value);
     const crossI = rows > 1 ? Math.round((curA - rangeA[0]) / (rangeA[1] - rangeA[0]) * (rows - 1)) : 0;
     const crossJ = cols > 1 ? Math.round((curB - rangeB[0]) / (rangeB[1] - rangeB[0]) * (cols - 1)) : 0;
 
-    function project(i, j, h) {
-        const x = centerX + (j - cols / 2) * scaleX * 0.87 - (i - rows / 2) * scaleX * 0.87;
-        const y = centerY + (j - cols / 2) * scaleY * 0.5 + (i - rows / 2) * scaleY * 0.5 - h * heightScale;
-        return [x, y];
-    }
-
-    function qualityColor(v) {
-        // Red (low) -> Yellow (mid) -> Green (high)
-        v = Math.max(0, Math.min(1, v));
-        if (v < 0.5) {
-            const t = v * 2;
-            const r = Math.round(220 - t * 100);
-            const g = Math.round(50 + t * 150);
-            return `rgb(${r},${g},30)`;
-        } else {
-            const t = (v - 0.5) * 2;
-            const r = Math.round(120 - t * 80);
-            const g = Math.round(200 + t * 55);
-            return `rgb(${r},${g},${Math.round(30 + t * 30)})`;
+    // Height stats
+    let minH = Infinity, maxH = -Infinity;
+    for (let i = 0; i < rows; i++)
+        for (let j = 0; j < cols; j++) {
+            if (grid.heights[i][j] < minH) minH = grid.heights[i][j];
+            if (grid.heights[i][j] > maxH) maxH = grid.heights[i][j];
         }
+    const hRange = maxH - minH;
+
+    // 3D projection: rotation + perspective
+    const az = viewAz * Math.PI / 180;
+    const el = viewEl * Math.PI / 180;
+    const cosA = Math.cos(az), sinA = Math.sin(az);
+    const cosE = Math.cos(el), sinE = Math.sin(el);
+    const scale = Math.min(w, h) * 0.50;
+    const perspective = 4.0;  // distance factor (higher = less perspective)
+    const cx = w / 2, cy = h * 0.48;
+
+    // Transform a normalized 3D point [-0.5,0.5] to screen coords
+    function project3D(nx, ny, nz) {
+        // Rotate around Y (azimuth), then tilt by elevation around X
+        const x1 = nx * cosA - ny * sinA;
+        const y1 = nx * sinA + ny * cosA;
+        const z1 = nz;
+        const x2 = x1;
+        const y2 = y1 * cosE - z1 * sinE;
+        const z2 = y1 * sinE + z1 * cosE;
+        // Perspective
+        const pf = perspective / (perspective + y2);
+        return [cx + x2 * scale * pf, cy - z2 * scale * pf, y2];
     }
 
-    // Draw grid from back to front (painter's algorithm)
+    // Map grid (i,j,h) to normalized coords: x=[-0.5,0.5], y=[-0.5,0.5], z=[0,height]
+    function gridToWorld(i, j, rawH) {
+        const nx = (j / (cols - 1)) - 0.5;
+        const ny = (i / (rows - 1)) - 0.5;
+        const nz = rawH * 0.6;  // scale height to look proportional
+        return project3D(nx, ny, nz);
+    }
+
+    // Axis corner: (0,0,0) in grid space
+    function axisPoint(ai, aj, ah) {
+        const nx = aj - 0.5;
+        const ny = ai - 0.5;
+        const nz = ah * 0.6;
+        return project3D(nx, ny, nz);
+    }
+
+    // --- Build unified drawable list for depth sorting ---
+    const drawables = [];
+
+    // Surface faces
     for (let i = 0; i < rows - 1; i++) {
         for (let j = 0; j < cols - 1; j++) {
             const h00 = grid.heights[i][j];
             const h10 = grid.heights[i + 1][j];
             const h01 = grid.heights[i][j + 1];
             const h11 = grid.heights[i + 1][j + 1];
-
             const avgH = (h00 + h10 + h01 + h11) / 4;
 
-            const [x0, y0] = project(i, j, h00);
-            const [x1, y1] = project(i + 1, j, h10);
-            const [x2, y2] = project(i + 1, j + 1, h11);
-            const [x3, y3] = project(i, j + 1, h01);
+            const p0 = gridToWorld(i, j, h00);
+            const p1 = gridToWorld(i + 1, j, h10);
+            const p2 = gridToWorld(i + 1, j + 1, h11);
+            const p3 = gridToWorld(i, j + 1, h01);
 
-            ctx.beginPath();
-            ctx.moveTo(x0, y0);
-            ctx.lineTo(x1, y1);
-            ctx.lineTo(x2, y2);
-            ctx.lineTo(x3, y3);
-            ctx.closePath();
-
+            const depth = (p0[2] + p1[2] + p2[2] + p3[2]) / 4;
             const isCross = (i === crossI || i === crossI - 1) && (j === crossJ || j === crossJ - 1);
-            ctx.fillStyle = isCross ? '#58a6ff44' : qualityColor(avgH);
-            ctx.fill();
 
-            ctx.strokeStyle = '#30363d';
-            ctx.lineWidth = 0.5;
-            ctx.stroke();
+            drawables.push({ depth, draw: () => {
+                ctx.beginPath();
+                ctx.moveTo(p0[0], p0[1]);
+                ctx.lineTo(p1[0], p1[1]);
+                ctx.lineTo(p2[0], p2[1]);
+                ctx.lineTo(p3[0], p3[1]);
+                ctx.closePath();
+                ctx.fillStyle = isCross ? '#f0d020' : mathColor(avgH);
+                ctx.fill();
+                ctx.strokeStyle = 'rgba(0,0,0,0.25)';
+                ctx.lineWidth = 1.0;
+                ctx.stroke();
+            }});
         }
     }
 
-    // Crosshair marker
+    // Axis line segments (broken into pieces for proper depth interleaving)
+    const axisColor = '#333333';
+    const tickColor = '#555555';
+    const labelColor = '#444444';
+    const axisSegs = 8;
+
+    // Helper: add axis segment drawables
+    function addAxisSegments(fromAi, fromAj, fromAh, toAi, toAj, toAh) {
+        for (let s = 0; s < axisSegs; s++) {
+            const t0 = s / axisSegs, t1 = (s + 1) / axisSegs;
+            const ai0 = fromAi + t0 * (toAi - fromAi);
+            const aj0 = fromAj + t0 * (toAj - fromAj);
+            const ah0 = fromAh + t0 * (toAh - fromAh);
+            const ai1 = fromAi + t1 * (toAi - fromAi);
+            const aj1 = fromAj + t1 * (toAj - fromAj);
+            const ah1 = fromAh + t1 * (toAh - fromAh);
+            const sp0 = axisPoint(ai0, aj0, ah0);
+            const sp1 = axisPoint(ai1, aj1, ah1);
+            const depth = (sp0[2] + sp1[2]) / 2;
+            drawables.push({ depth, draw: () => {
+                ctx.strokeStyle = axisColor;
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(sp0[0], sp0[1]);
+                ctx.lineTo(sp1[0], sp1[1]);
+                ctx.stroke();
+            }});
+        }
+    }
+
+    // A axis: (0,0,0) → (1,0,0)
+    addAxisSegments(0, 0, 0, 1, 0, 0);
+    // B axis: (0,0,0) → (0,1,0)
+    addAxisSegments(0, 0, 0, 0, 1, 0);
+    // Z axis: (0,0,0) → (0,0,1)
+    addAxisSegments(0, 0, 0, 0, 0, 1.0);
+
+    // Tick marks + labels on A axis
+    for (let t = 0; t <= 4; t++) {
+        const frac = t / 4;
+        const p = axisPoint(frac, 0, 0);
+        const p2 = axisPoint(frac, -0.04, 0);
+        const pLabel = axisPoint(frac, -0.07, 0);
+        const val = rangeA[0] + frac * (rangeA[1] - rangeA[0]);
+        const valStr = Math.round(val).toString();
+        const depth = p[2];
+        drawables.push({ depth, draw: () => {
+            ctx.strokeStyle = tickColor; ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(p2[0], p2[1]); ctx.stroke();
+            ctx.fillStyle = labelColor;
+            ctx.font = '12px Consolas, monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText(valStr, pLabel[0], pLabel[1] + 5);
+        }});
+    }
+    // A label
+    {
+        const aLabel = axisPoint(0.5, -0.12, 0);
+        drawables.push({ depth: aLabel[2], draw: () => {
+            ctx.font = 'bold 14px Segoe UI, sans-serif';
+            ctx.fillStyle = '#222222'; ctx.textAlign = 'center';
+            ctx.fillText('a', aLabel[0], aLabel[1] + 18);
+        }});
+    }
+
+    // Tick marks + labels on B axis
+    for (let t = 0; t <= 4; t++) {
+        const frac = t / 4;
+        const p = axisPoint(0, frac, 0);
+        const p2 = axisPoint(-0.04, frac, 0);
+        const pLabel = axisPoint(-0.07, frac, 0);
+        const val = rangeB[0] + frac * (rangeB[1] - rangeB[0]);
+        const valStr = Math.round(val).toString();
+        const depth = p[2];
+        drawables.push({ depth, draw: () => {
+            ctx.strokeStyle = tickColor; ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(p2[0], p2[1]); ctx.stroke();
+            ctx.fillStyle = labelColor;
+            ctx.font = '12px Consolas, monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText(valStr, pLabel[0], pLabel[1] + 5);
+        }});
+    }
+    // B label
+    {
+        const bLabel = axisPoint(-0.12, 0.5, 0);
+        drawables.push({ depth: bLabel[2], draw: () => {
+            ctx.font = 'bold 14px Segoe UI, sans-serif';
+            ctx.fillStyle = '#222222'; ctx.textAlign = 'center';
+            ctx.fillText('b', bLabel[0], bLabel[1] + 18);
+        }});
+    }
+
+    // Tick marks + labels on Z axis (quality)
+    for (let t = 0; t <= 4; t++) {
+        const val = t / 4;
+        const p = axisPoint(0, 0, val);
+        const p2 = axisPoint(-0.04, -0.04, val);
+        const pLabel = axisPoint(-0.07, -0.07, val);
+        const valStr = val.toFixed(1);
+        const depth = p[2];
+        drawables.push({ depth, draw: () => {
+            ctx.strokeStyle = tickColor; ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(p2[0], p2[1]); ctx.stroke();
+            ctx.fillStyle = labelColor;
+            ctx.font = '12px Consolas, monospace';
+            ctx.textAlign = 'right';
+            ctx.fillText(valStr, pLabel[0] - 2, pLabel[1] + 4);
+        }});
+    }
+    // Quality label
+    {
+        const zLabel = axisPoint(-0.12, -0.12, 0.55);
+        drawables.push({ depth: zLabel[2], draw: () => {
+            ctx.font = 'bold 13px Segoe UI, sans-serif';
+            ctx.fillStyle = '#222222'; ctx.textAlign = 'center';
+            ctx.fillText('quality', zLabel[0], zLabel[1]);
+        }});
+    }
+
+    // Sort back-to-front (highest depth = furthest from camera = draw first)
+    drawables.sort((a, b) => b.depth - a.depth);
+
+    // --- Draw all elements in depth order ---
+    for (const d of drawables) d.draw();
+
+    // --- Crosshair marker ---
     const ci = Math.max(0, Math.min(rows - 1, crossI));
     const cj = Math.max(0, Math.min(cols - 1, crossJ));
     const ch = grid.heights[ci] ? grid.heights[ci][cj] || 0 : 0;
-    const [cx, cy] = project(ci, cj, ch);
+    const [mx, my] = gridToWorld(ci, cj, ch);
 
     ctx.beginPath();
-    ctx.arc(cx, cy, 6, 0, Math.PI * 2);
-    ctx.fillStyle = '#58a6ff';
+    ctx.arc(mx, my, 6, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff';
     ctx.fill();
-    ctx.strokeStyle = '#fff';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#58a6ff';
+    ctx.lineWidth = 2.5;
     ctx.stroke();
 
-    // Axis labels
-    ctx.font = '12px Segoe UI, sans-serif';
-    ctx.fillStyle = '#8b949e';
-    const [axLabel] = project(rows, cols / 2, 0);
-    ctx.fillText(`a [${rangeA[0]}-${rangeA[1]}]`, axLabel - 30, centerY + rows * scaleY * 0.3 + 20);
-    if (cols > 1) {
-        const [bxLabel] = project(rows / 2, cols, 0);
-        ctx.fillText(`b [${rangeB[0]}-${rangeB[1]}]`, bxLabel + 10, centerY + cols * scaleY * 0.3 + 20);
+    // Value tooltip
+    ctx.fillStyle = '#222222';
+    ctx.font = '12px Consolas, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(ch.toFixed(3), mx, my - 14);
+
+    // --- Title ---
+    ctx.fillStyle = '#222222';
+    ctx.font = '14px Segoe UI, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('Quality Surface', w / 2, 22);
+
+    ctx.fillStyle = '#666666';
+    ctx.font = '11px Segoe UI, sans-serif';
+    if (hRange < 0.01) {
+        ctx.fillText(`near-uniform: ${minH.toFixed(3)} \u2013 ${maxH.toFixed(3)}`, w / 2, 40);
+    } else {
+        ctx.fillText(`range: ${minH.toFixed(3)} \u2013 ${maxH.toFixed(3)}`, w / 2, 40);
     }
 
-    // Quality label
-    ctx.fillText('Quality', centerX - 20, 20);
+    // Drag hint
+    ctx.fillStyle = '#999999';
+    ctx.font = '10px Segoe UI, sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText('drag to rotate', w - 12, h - 8);
 
-    // Show current point value
+    // Neural badge
     const neuralBadge = document.getElementById('neural-badge');
     neuralBadge.style.display = 'inline';
     neuralBadge.textContent = `Neural: ${ch.toFixed(3)}`;
 }
+
+// --- Mouse drag rotation handlers ---
+(function initDragRotation() {
+    const canvas = document.getElementById('surface-canvas');
+
+    canvas.addEventListener('mousedown', (e) => {
+        isDragging = true;
+        dragStartX = e.clientX;
+        dragStartY = e.clientY;
+        dragStartAz = viewAz;
+        dragStartEl = viewEl;
+        canvas.style.cursor = 'grabbing';
+    });
+
+    window.addEventListener('mousemove', (e) => {
+        if (!isDragging) return;
+        const dx = e.clientX - dragStartX;
+        const dy = e.clientY - dragStartY;
+        viewAz = dragStartAz + dx * 0.5;
+        viewEl = Math.max(-89, Math.min(89, dragStartEl + dy * 0.5));
+        if (results && selectedIdx >= 0) {
+            renderSurface(results.parameterizations[selectedIdx]);
+        }
+    });
+
+    window.addEventListener('mouseup', () => {
+        if (isDragging) {
+            isDragging = false;
+            canvas.style.cursor = 'grab';
+        }
+    });
+
+    canvas.style.cursor = 'grab';
+})();
 
 // ============================================================================
 // State updates from C++ (live dashboard protocol)
@@ -288,55 +529,78 @@ function initAudio() {
     return audioCtx;
 }
 
-function playFormula() {
-    if (!results || selectedIdx < 0) return;
-    const p = results.parameterizations[selectedIdx];
-    const expr = p.expression;
-
-    const ctx = initAudio();
-    const duration = 4;
-    const sampleRate = 8000;
-    const numSamples = sampleRate * duration;
-
-    const buffer = ctx.createBuffer(1, numSamples, sampleRate);
-    const data = buffer.getChannelData(0);
-
-    const a = parseInt(document.getElementById('slider-a').value);
-    const b = parseInt(document.getElementById('slider-b').value);
-
-    // Evaluate formula in JavaScript
-    for (let t = 0; t < numSamples; t++) {
-        try {
-            const val = evalBytebeat(expr, t, a, b);
-            data[t] = ((val & 0xFF) - 128) / 128;
-        } catch (e) {
-            data[t] = 0;
-        }
+function setPlayingState(playing) {
+    isPlaying = playing;
+    const playBtn = document.getElementById('play-btn');
+    const stopBtn = document.getElementById('stop-btn');
+    if (playing) {
+        playBtn.style.display = 'none';
+        stopBtn.style.display = '';
+        stopBtn.disabled = false;
+    } else {
+        playBtn.style.display = '';
+        stopBtn.style.display = 'none';
+        stopBtn.disabled = true;
     }
-
-    const source = ctx.createBufferSource();
-    source.buffer = buffer;
-    source.connect(ctx.destination);
-
-    if (isPlaying) {
-        // Stop would need tracking the source
-    }
-    source.start();
-    isPlaying = true;
-    source.onended = () => { isPlaying = false; };
 }
 
-// Simple ByteBeat expression evaluator (JavaScript)
-function evalBytebeat(expr, t, a, b) {
-    // Replace parameter names and evaluate
-    // This is a simplified eval — works for most ByteBeat formulas
-    try {
-        const fn = new Function('t', 'a', 'b',
-            'return (' + expr.replace(/\bt\b/g, 't').replace(/\ba\b/g, 'a').replace(/\bb\b/g, 'b') + ') | 0');
-        return fn(t, a, b);
-    } catch (e) {
-        return 0;
+function stopPlayback() {
+    if (scriptNode) {
+        scriptNode.disconnect();
+        scriptNode = null;
     }
+    setPlayingState(false);
+}
+
+// Compile expression to a reusable function (avoids new Function() per sample)
+let compiledFn = null;
+let compiledExpr = '';
+
+function compileExpr(expr) {
+    if (expr !== compiledExpr) {
+        try {
+            compiledFn = new Function('t', 'a', 'b',
+                'return (' + expr + ') | 0');
+            compiledExpr = expr;
+        } catch (e) {
+            compiledFn = () => 0;
+            compiledExpr = expr;
+        }
+    }
+    return compiledFn;
+}
+
+function playFormula() {
+    if (!results || selectedIdx < 0) return;
+
+    // Stop any current playback first
+    stopPlayback();
+
+    const p = results.parameterizations[selectedIdx];
+    playbackExpr = p.expression;
+    const fn = compileExpr(playbackExpr);
+
+    const ctx = initAudio();
+
+    // ScriptProcessor generates audio continuously, reading slider values in real-time
+    scriptNode = ctx.createScriptProcessor(2048, 0, 1);
+    scriptNode.onaudioprocess = (e) => {
+        const output = e.outputBuffer.getChannelData(0);
+        const a = parseInt(document.getElementById('slider-a').value);
+        const b = parseInt(document.getElementById('slider-b').value);
+        const evalFn = compiledFn;
+        for (let i = 0; i < output.length; i++) {
+            try {
+                const val = evalFn(playbackT, a, b);
+                output[i] = ((val & 0xFF) - 128) / 128;
+            } catch (e) {
+                output[i] = 0;
+            }
+            playbackT++;
+        }
+    };
+    scriptNode.connect(ctx.destination);
+    setPlayingState(true);
 }
 
 // ============================================================================
@@ -377,6 +641,7 @@ document.getElementById('slider-b').addEventListener('input', (e) => {
 });
 
 document.getElementById('play-btn').addEventListener('click', playFormula);
+document.getElementById('stop-btn').addEventListener('click', stopPlayback);
 
 // Canvas click to select point on surface
 document.getElementById('surface-canvas').addEventListener('click', (e) => {

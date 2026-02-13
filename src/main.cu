@@ -139,6 +139,8 @@ static void write_results_json(
                 r.scores.smoothnessA, r.scores.smoothnessB);
         fprintf(f, "        \"smoothness\": %.4f, \"maxCliff\": %.4f,\n",
                 r.scores.smoothness, r.scores.maxCliff);
+        fprintf(f, "        \"varianceA\": %.4f, \"varianceB\": %.4f,\n",
+                r.scores.varianceA, r.scores.varianceB);
         fprintf(f, "        \"variance\": %.4f,\n", r.scores.variance);
         fprintf(f, "        \"minNeural\": %.4f, \"meanNeural\": %.4f, \"passFraction\": %.4f,\n",
                 r.scores.minNeural, r.scores.meanNeural, r.scores.passFraction);

@@ -103,7 +103,8 @@
         .surface-container {
             flex: 1;
             position: relative;
-            min-height: 400px;
+            min-height: 300px;
+            max-height: 90vh;
         }
         #surface-canvas { width: 100%; height: 100%; display: block; }
 
@@ -118,6 +119,13 @@
         .audio-bar button {
             width: auto;
             padding: 6px 16px;
+            margin-top: 0;
+        }
+        .audio-bar .stop-btn {
+            background: #da3633;
+        }
+        .audio-bar .stop-btn:hover {
+            background: #f85149;
         }
         .audio-info { font-size: 13px; color: #8b949e; }
         .neural-badge {
@@ -182,6 +190,10 @@
                 <div class="score-grid">
                     <span class="label">Smoothness</span>
                     <span class="value" id="score-smooth">-</span>
+                    <span class="label">Variance A</span>
+                    <span class="value" id="score-var-a">-</span>
+                    <span class="label">Variance B</span>
+                    <span class="value" id="score-var-b">-</span>
                     <span class="label">Variance</span>
                     <span class="value" id="score-var">-</span>
                     <span class="label">Neural (mean)</span>
@@ -206,6 +218,7 @@
 
             <div class="audio-bar">
                 <button id="play-btn" disabled>Play</button>
+                <button id="stop-btn" class="stop-btn" disabled style="display:none">Stop</button>
                 <span class="audio-info" id="audio-info">Select a parameterization to preview</span>
                 <span class="neural-badge" id="neural-badge" style="display:none">Neural: -</span>
             </div>

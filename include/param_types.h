@@ -39,7 +39,9 @@ struct ParamScores {
     float smoothnessB;      // Smoothness along axis B (0 if 1-param)
     float smoothness;       // Combined smoothness (geometric mean)
     float maxCliff;         // Largest spectral jump between adjacent params
-    float variance;         // Pairwise spectral distance variance
+    float varianceA;        // Spectral variance along axis A
+    float varianceB;        // Spectral variance along axis B
+    float variance;         // Combined variance (geometric mean)
     float minNeural;        // Minimum neural score across grid
     float meanNeural;       // Mean neural score across grid
     float passFraction;     // Fraction of grid points above neural threshold

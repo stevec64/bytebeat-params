@@ -124,15 +124,61 @@ app.get('/api/results', (req, res) => {
     }
 });
 
+let searchProcess = null;
+
 app.post('/api/search', (req, res) => {
     const { formula, gridSize, maxParams } = req.body;
     console.log('Search request:', formula);
 
-    handleCommand({
-        command: 'search',
-        formula: formula,
-        gridSize: gridSize || 64,
-        maxParams: maxParams || 2
+    // Kill any running search
+    if (searchProcess) {
+        try { searchProcess.kill(); } catch (e) {}
+        searchProcess = null;
+    }
+
+    // Spawn C++ search process directly
+    const exePath = path.resolve(__dirname, '..', 'build', 'Release', 'bytebeat_params.exe');
+    const args = [
+        '--formula', formula,
+        '--grid-size', String(gridSize || 64),
+        '--max-params', String(maxParams || 2)
+    ];
+
+    console.log('Spawning:', exePath, args.join(' '));
+    searchProcess = spawn(exePath, args, {
+        cwd: path.resolve(__dirname, '..'),
+        stdio: ['ignore', 'pipe', 'pipe']
+    });
+
+    searchProcess.stdout.on('data', (data) => {
+        process.stdout.write('[search] ' + data.toString());
+    });
+
+    searchProcess.stderr.on('data', (data) => {
+        process.stderr.write('[search] ' + data.toString());
+    });
+
+    searchProcess.on('close', (code) => {
+        console.log(`Search process exited with code ${code}`);
+        searchProcess = null;
+        // Write idle state so dashboard knows search is done
+        try {
+            fs.writeFileSync(stateFilePath, JSON.stringify({ status: 'idle' }));
+        } catch (e) {}
+        broadcastState();
+        // Broadcast final results
+        setTimeout(() => broadcastResults(), 200);
+    });
+
+    searchProcess.on('error', (err) => {
+        console.error('Search process error:', err.message);
+        searchProcess = null;
+        // Broadcast error state
+        const errState = { status: 'error', error: err.message };
+        const msg = JSON.stringify({ type: 'state', data: errState });
+        wss.clients.forEach(ws => {
+            if (ws.readyState === WebSocket.OPEN) ws.send(msg);
+        });
     });
 
     res.json({ status: 'started' });

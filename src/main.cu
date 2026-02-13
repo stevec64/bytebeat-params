@@ -173,7 +173,37 @@ static void write_results_json(
         fprintf(f, "    }%s\n", (i < (int)results.size() - 1) ? "," : "");
     }
 
-    fprintf(f, "  ]\n");
+    fprintf(f, "  ],\n");
+
+    // Formula-level parameterizability score
+    // Computed across all parameterizations, taking the best
+    float bestParamScore = 0.0f;
+    float bestPassFrac = 0.0f;
+    float bestMeanNeural = 0.0f;
+    float bestVariance = 0.0f;
+    for (int i = 0; i < (int)results.size(); i++) {
+        const ParamScores& s = results[i].scores;
+        float varFactor = fminf(1.0f, s.variance / 100.0f);
+        float score = s.passFraction * s.meanNeural * varFactor;
+        if (score > bestParamScore) {
+            bestParamScore = score;
+            bestPassFrac = s.passFraction;
+            bestMeanNeural = s.meanNeural;
+            bestVariance = s.variance;
+        }
+    }
+    const char* tier = "poor";
+    if (bestParamScore > 0.5f) tier = "excellent";
+    else if (bestParamScore > 0.2f) tier = "good";
+    else if (bestParamScore > 0.05f) tier = "fair";
+
+    fprintf(f, "  \"parameterizability\": {\n");
+    fprintf(f, "    \"score\": %.4f,\n", bestParamScore);
+    fprintf(f, "    \"tier\": \"%s\",\n", tier);
+    fprintf(f, "    \"bestPassFraction\": %.4f,\n", bestPassFrac);
+    fprintf(f, "    \"bestMeanNeural\": %.4f,\n", bestMeanNeural);
+    fprintf(f, "    \"bestVariance\": %.4f\n", bestVariance);
+    fprintf(f, "  }\n");
     fprintf(f, "}\n");
     fclose(f);
 

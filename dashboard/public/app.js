@@ -16,6 +16,7 @@ let isPlaying = false;
 let scriptNode = null;      // ScriptProcessorNode for continuous playback
 let playbackT = 0;          // Running t counter (never resets while playing)
 let playbackExpr = '';      // Current expression being played
+let searchPending = null;   // Formula we're currently searching for (null = idle)
 
 // ============================================================================
 // WebSocket
@@ -58,10 +59,22 @@ function onResults(data) {
     results = data;
     const list = document.getElementById('results-list');
 
-    // Update formula input to reflect current search
-    if (data.formula) {
+    // Hide progress, re-enable search button
+    document.getElementById('search-progress').style.display = 'none';
+    document.getElementById('search-btn').disabled = false;
+    document.getElementById('search-btn').textContent = 'Search';
+
+    // Update formula input only if user hasn't started typing a new formula
+    if (data.formula && !searchPending) {
         document.getElementById('formula-input').value = data.formula;
     }
+    // Clear pending state when results arrive for our search
+    if (searchPending && data.formula === searchPending) {
+        searchPending = null;
+    }
+
+    // Update parameterizability badge
+    updateParamBadge(data.parameterizability);
 
     if (!data.parameterizations || data.parameterizations.length === 0) {
         list.innerHTML = '<div style="color:#484f58; font-size:13px; padding:8px;">No results found</div>';
@@ -81,6 +94,34 @@ function onResults(data) {
     if (selectedIdx < 0 && data.parameterizations.length > 0) {
         selectResult(0);
     }
+}
+
+function updateParamBadge(p) {
+    const badge = document.getElementById('param-badge');
+    const tierEl = document.getElementById('param-tier');
+    const scoreEl = document.getElementById('param-score');
+    const detailEl = document.getElementById('param-detail');
+
+    if (!p) {
+        badge.style.display = 'none';
+        return;
+    }
+
+    badge.style.display = 'block';
+    badge.className = 'param-badge ' + p.tier;
+    tierEl.textContent = p.tier;
+    scoreEl.textContent = ` (${p.score.toFixed(3)})`;
+
+    const tierMessages = {
+        excellent: 'Rich parameter space — smooth control with varied, musical output across most of the grid.',
+        good: 'Usable parameter space — moderate variation with decent musical quality.',
+        fair: 'Limited parameterizability — some variation but many parameter values produce poor audio.',
+        poor: 'Not a good candidate — most parameter values produce noise or silence. Try a different formula.'
+    };
+    const msg = tierMessages[p.tier] || '';
+    const pass = (p.bestPassFraction * 100).toFixed(0);
+    const neural = p.bestMeanNeural.toFixed(2);
+    detailEl.textContent = `${msg} Pass: ${pass}%, Neural: ${neural}`;
 }
 
 function selectResult(idx) {
@@ -233,7 +274,7 @@ function render3D(p) {
     const cosE = Math.cos(el), sinE = Math.sin(el);
     const scale = Math.min(w, h) * 0.50;
     const perspective = 4.0;  // distance factor (higher = less perspective)
-    const cx = w / 2, cy = h * 0.48;
+    const cx = w / 2, cy = h * 0.55;
 
     // Transform a normalized 3D point [-0.5,0.5] to screen coords
     function project3D(nx, ny, nz) {
@@ -512,9 +553,29 @@ function render3D(p) {
 // ============================================================================
 
 function onState(data) {
-    // Handle live state updates (status, current params, etc.)
-    if (data.status) {
-        document.getElementById('audio-info').textContent = `Status: ${data.status}`;
+    const progressEl = document.getElementById('search-progress');
+
+    if (data.status === 'searching' && data.progressTotal > 0) {
+        progressEl.style.display = 'block';
+        const pct = data.progressPct || 0;
+        document.getElementById('progress-bar').style.width = pct + '%';
+        document.getElementById('progress-pct').textContent = Math.round(pct) + '%';
+        document.getElementById('progress-label').textContent =
+            `Evaluating ${data.progress}/${data.progressTotal}`;
+        document.getElementById('progress-expr').textContent = data.currentExpr || '';
+        document.getElementById('search-btn').disabled = true;
+        document.getElementById('search-btn').textContent = 'Searching...';
+    } else if (data.status === 'error') {
+        progressEl.style.display = 'none';
+        document.getElementById('search-btn').disabled = false;
+        document.getElementById('search-btn').textContent = 'Search';
+        searchPending = null;
+        document.getElementById('results-list').innerHTML =
+            `<div style="color:#f85149; font-size:13px; padding:8px;">Search failed: ${data.error || 'unknown error'}</div>`;
+    } else {
+        progressEl.style.display = 'none';
+        document.getElementById('search-btn').disabled = false;
+        document.getElementById('search-btn').textContent = 'Search';
     }
 }
 
@@ -611,19 +672,33 @@ document.getElementById('search-btn').addEventListener('click', () => {
     const formula = document.getElementById('formula-input').value.trim();
     if (!formula) return;
 
+    const gridSize = parseInt(document.getElementById('grid-size').value) || 64;
+
     fetch('/api/search', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ formula })
+        body: JSON.stringify({ formula, gridSize })
     });
 
+    searchPending = formula;
     document.getElementById('results-list').innerHTML =
         '<div style="color:#8b949e; font-size:13px; padding:8px;">Searching...</div>';
+    document.getElementById('param-badge').style.display = 'none';
+    document.getElementById('search-progress').style.display = 'block';
+    document.getElementById('progress-bar').style.width = '0%';
+    document.getElementById('progress-pct').textContent = '0%';
+    document.getElementById('progress-label').textContent = 'Starting search...';
+    document.getElementById('progress-expr').textContent = '';
+    document.getElementById('search-btn').disabled = true;
+    document.getElementById('search-btn').textContent = 'Searching...';
     selectedIdx = -1;
 });
 
 document.getElementById('formula-input').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') document.getElementById('search-btn').click();
+    if (e.key === 'Enter' && (e.ctrlKey || e.shiftKey)) {
+        e.preventDefault();
+        document.getElementById('search-btn').click();
+    }
 });
 
 document.getElementById('slider-a').addEventListener('input', (e) => {

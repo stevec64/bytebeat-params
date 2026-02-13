@@ -10,7 +10,8 @@
             font-family: 'Segoe UI', system-ui, sans-serif;
             background: #0d1117;
             color: #e6edf3;
-            min-height: 100vh;
+            height: 100vh;
+            overflow: hidden;
         }
         header {
             background: #161b22;
@@ -36,7 +37,7 @@
         .section { margin-bottom: 20px; }
         .section h2 { font-size: 13px; color: #8b949e; text-transform: uppercase; margin-bottom: 8px; }
 
-        input[type="text"], select {
+        input[type="text"], select, textarea {
             width: 100%;
             background: #0d1117;
             border: 1px solid #30363d;
@@ -99,12 +100,11 @@
         .score-grid .value { color: #e6edf3; font-family: 'Consolas', monospace; text-align: right; }
 
         /* Right Panel */
-        .content { display: flex; flex-direction: column; }
+        .content { display: flex; flex-direction: column; height: 100%; overflow: hidden; }
         .surface-container {
             flex: 1;
             position: relative;
-            min-height: 300px;
-            max-height: 90vh;
+            min-height: 0;
         }
         #surface-canvas { width: 100%; height: 100%; display: block; }
 
@@ -137,6 +137,31 @@
             font-family: 'Consolas', monospace;
         }
 
+        /* Parameterizability badge */
+        .param-badge {
+            display: none;
+            padding: 10px 12px;
+            border-radius: 6px;
+            margin-bottom: 12px;
+            font-size: 13px;
+            line-height: 1.4;
+        }
+        .param-badge .tier {
+            font-weight: 700;
+            font-size: 15px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        .param-badge .detail {
+            font-size: 11px;
+            margin-top: 4px;
+            opacity: 0.85;
+        }
+        .param-badge.excellent { background: #23863620; border: 1px solid #238636; color: #3fb950; }
+        .param-badge.good { background: #1f6feb20; border: 1px solid #1f6feb; color: #58a6ff; }
+        .param-badge.fair { background: #d2992220; border: 1px solid #d29922; color: #d29922; }
+        .param-badge.poor { background: #da363320; border: 1px solid #da3633; color: #f85149; }
+
         /* No results placeholder */
         .placeholder {
             display: flex;
@@ -159,8 +184,14 @@
             <!-- Formula Input -->
             <div class="section">
                 <h2>Formula</h2>
-                <input type="text" id="formula-input" placeholder="t*(t>>8&t>>13)" value="t*(t>>8&t>>13)">
-                <button id="search-btn">Search</button>
+                <textarea id="formula-input" rows="3" placeholder="t*(t>>8&t>>13)" style="resize:vertical; min-height:36px;">t*(t>>8&t>>13)</textarea>
+                <div style="display:flex; gap:8px; margin-top:8px; align-items:center;">
+                    <button id="search-btn" style="flex:1">Search</button>
+                    <label style="font-size:12px; color:#8b949e; white-space:nowrap;">Grid:
+                        <input type="number" id="grid-size" value="64" min="8" max="256" step="8"
+                               style="width:56px; padding:6px 8px; font-size:13px; text-align:center;">
+                    </label>
+                </div>
             </div>
 
             <!-- Parameter Sliders -->
@@ -174,6 +205,25 @@
                     <label>b: <span class="slider-value" id="val-b">0</span></label>
                     <input type="range" id="slider-b" min="0" max="31" value="13">
                 </div>
+            </div>
+
+            <!-- Search Progress -->
+            <div id="search-progress" class="section" style="display:none">
+                <div style="display:flex; justify-content:space-between; font-size:12px; color:#8b949e; margin-bottom:4px;">
+                    <span id="progress-label">Searching...</span>
+                    <span id="progress-pct">0%</span>
+                </div>
+                <div style="background:#21262d; border-radius:4px; height:8px; overflow:hidden;">
+                    <div id="progress-bar" style="background:#58a6ff; height:100%; width:0%; transition:width 0.3s;"></div>
+                </div>
+                <div id="progress-expr" style="font-size:11px; color:#484f58; font-family:Consolas,monospace; margin-top:4px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></div>
+            </div>
+
+            <!-- Parameterizability Badge -->
+            <div id="param-badge" class="param-badge">
+                <span class="tier" id="param-tier">-</span>
+                <span id="param-score"></span>
+                <div class="detail" id="param-detail"></div>
             </div>
 
             <!-- Search Results -->

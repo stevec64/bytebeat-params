@@ -3,6 +3,7 @@
 #include "param_sweep.h"
 #include "spectral_distance.h"
 #include "neural_scorer.h"
+#include "live_dashboard.h"
 #include <cuda_runtime.h>
 #include <cstdio>
 #include <cstring>
@@ -482,6 +483,11 @@ std::vector<ParamResult> search_parameterizations(
         formula_to_string(&cfg.formula, buf, sizeof(buf));
         printf("\n  Scoring [%d/%d]: %s\n", c + 1, numConfigs, buf);
 
+        // Write progress to dashboard
+        char origBuf[256];
+        formula_to_string(&f, origBuf, sizeof(origBuf));
+        params::dashboard_write_progress(origBuf, c + 1, numConfigs, buf);
+
         ParamScores scores;
         memset(&scores, 0, sizeof(scores));
 
@@ -520,7 +526,7 @@ std::vector<ParamResult> search_parameterizations(
         printf("  var=%.2f", scores.variance);
 
         // Neural quality grid
-        int neuralGrid = (config.gridSize > 16) ? 16 : config.gridSize;
+        int neuralGrid = config.gridSize;
         float* qualityGrid = (float*)malloc(neuralGrid * neuralGrid * sizeof(float));
         int gridA, gridB;
         compute_neural_grid(&sweep, cfg, neuralGrid, config.samplesPerFormula,
@@ -529,13 +535,31 @@ std::vector<ParamResult> search_parameterizations(
                            qualityGrid, gridA, gridB);
         printf("  neural=%.2f (pass=%.0f%%)", scores.meanNeural, scores.passFraction * 100);
 
-        // Combined score
+        // Combined score — per-axis quality ensures both axes contribute
         float neuralFactor = (scores.minNeural >= config.neuralThreshold) ? 1.0f :
                              (scores.minNeural / config.neuralThreshold);
         if (neuralFactor < 0.0f) neuralFactor = 0.0f;
         if (neuralFactor > 1.0f) neuralFactor = 1.0f;
 
-        scores.combined = scores.smoothness * scores.variance * neuralFactor;
+        // Per-axis quality: variance with a smoothness bonus (not multiplied raw)
+        // Smoothness is capped so a flat axis can't inflate the score
+        // qualityAxis = variance * min(smoothness, smoothnessCap) / smoothnessCap
+        // This rewards smooth+varied axes and penalises flat or chaotic ones
+        float smoothCap = 10.0f;  // Smoothness above this doesn't help further
+        float qualA = scores.varianceA * fminf(scores.smoothnessA, smoothCap) / smoothCap;
+        float qualB = scores.varianceB * fminf(scores.smoothnessB, smoothCap) / smoothCap;
+
+        float axisQuality;
+        if (cfg.numSlots == 2) {
+            // Min-axis scoring: only as good as the weakest axis
+            // If one axis has no variation, score → 0 regardless of the other
+            axisQuality = fminf(qualA, qualB);
+            printf("  qualA=%.2f qualB=%.2f min=%.2f", qualA, qualB, axisQuality);
+        } else {
+            axisQuality = qualA;
+        }
+
+        scores.combined = axisQuality * neuralFactor;
         if (!isfinite(scores.combined)) scores.combined = 0.0f;
         printf("  combined=%.4f\n", scores.combined);
 

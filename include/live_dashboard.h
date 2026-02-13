@@ -22,6 +22,14 @@ void dashboard_write_state(
     const char* status  // "idle", "searching", "playing"
 );
 
+// Write search progress to live_dashboard/live_state.json
+void dashboard_write_progress(
+    const char* formula,
+    int current,        // Current parameterization index (0-based)
+    int total,          // Total parameterizations to evaluate
+    const char* currentExpr  // Expression being evaluated (or nullptr)
+);
+
 // Read control commands from live_dashboard/control.json
 struct DashboardControl {
     bool hasCommand;

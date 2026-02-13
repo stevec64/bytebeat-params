@@ -55,6 +55,32 @@ void dashboard_write_state(
 }
 
 //=============================================================================
+// Write Progress
+//=============================================================================
+
+void dashboard_write_progress(
+    const char* formula,
+    int current,
+    int total,
+    const char* currentExpr
+) {
+    FILE* f = fopen(STATE_PATH, "w");
+    if (!f) return;
+
+    fprintf(f, "{\n");
+    fprintf(f, "  \"status\": \"searching\",\n");
+    fprintf(f, "  \"formula\": \"%s\",\n", formula ? json_esc(formula).c_str() : "");
+    fprintf(f, "  \"progress\": %d,\n", current);
+    fprintf(f, "  \"progressTotal\": %d,\n", total);
+    if (currentExpr) {
+        fprintf(f, "  \"currentExpr\": \"%s\",\n", json_esc(currentExpr).c_str());
+    }
+    fprintf(f, "  \"progressPct\": %.1f\n", total > 0 ? (100.0f * current / total) : 0.0f);
+    fprintf(f, "}\n");
+    fclose(f);
+}
+
+//=============================================================================
 // Read Control
 //=============================================================================
 
